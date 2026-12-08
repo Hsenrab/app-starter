@@ -1,6 +1,6 @@
 # Architecture
 
-**Version 1.3 · 7 December 2026**
+**Version 1.4 · 8 December 2026**
 
 How the badge tracker (`badges`), Yonder (`yonder`) and outofmymind (`outofmymind`) are built. Shared decisions and their reasons are in [decisions.md](decisions.md) in this folder; each app's own decisions are in its `docs/decisions.md`.
 
@@ -137,7 +137,10 @@ specs/                       A   only once Spec Kit is needed
 | Part | Design |
 |---|---|
 | CSS library | **None.** One shared stylesheet in `shared/ui/` on modern native CSS |
-| Shared stylesheet | **Tokens** (colours, spacing, type as CSS custom properties) · **base** styles for plain HTML elements · about **10 named components** (card, progress bar, badge chip, compact table, nav, form row, …) |
+| Shared stylesheet | **Tokens** (colours, spacing, type as CSS custom properties) · **base** styles for plain HTML elements · **10 named components**: header and navigation, card, button (main / secondary / danger), form row, compact table, progress bar, chip, notice (success / warning / error), empty state, dialog |
+| Visual style *(DEC-75)* | Calm and friendly: white space, content in cards, one clear action per screen · warm neutral greys (background `#f8f6f2`, text `#24211d`) · **one accent colour per app**, set by a Copier question (badges navy `#1f3c74`, Yonder green `#2c7a4b`, outofmymind purple `#6a4c9c`) · the phone's own system font, 17 px body text · tap targets at least 44 px · rounded corners (10 px), thin borders, almost no shadows · no icons at first · **light mode only**; tokens named so dark mode can be added later |
+| Accessibility | AA colour contrast, visible focus outline, respects "reduce motion" |
+| App colours | An app's own colours (e.g. the six badge theme colours) are tokens in its `app.css`, never in the shared stylesheet |
 | App styles | One optional `app.css` per app, using the shared tokens. No inline styles, no other library's classes |
 | Interactive bits | Native HTML first: `<dialog>`, `<details>`, popover; HTMX for the rest |
 | Browsers | Baseline *Widely available* (iPhone Safari and current desktop browsers); newer features only as an extra that can fail safely |

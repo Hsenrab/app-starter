@@ -1,6 +1,6 @@
 # Shared Decisions
 
-**Version 1.3 · 8 December 2026 · From the app-starter; apps receive updates through Copier**
+**Version 1.4 · 8 December 2026 · From the app-starter; apps receive updates through Copier**
 
 Related: [Architecture](architecture.md). How I Work and Plan are my personal planning documents, kept outside the repos.
 
@@ -106,6 +106,7 @@ App-only decisions are in each app's `docs/decisions.md` (DEC-69):
 | **DEC-38 Sign-in** | App Service built-in sign-in with personal Google or Microsoft accounts; invitation list per app with Owner or View only; levels enforced on the server; a dev-only stand-in that can never run in Azure. *(7 Dec)* People are stored with the provider's account ID as well as the verified email | Simplest for a hobby project; Azure maintains it |
 | **DEC-39 Framework and screens** | Django; server-built pages with HTMX for small interactive bits; phone-first in the browser; no offline; look and feel in DEC-61 | One codebase per app; patterns Copilot knows well |
 | **DEC-61 Look and feel** *(7 Dec)* | **No CSS library.** One shared stylesheet on modern native CSS: tokens, base element styles and about 10 named components; one optional stylesheet per app using the tokens; native `<dialog>`, `<details>` and popover before HTMX; browsers: Baseline *Widely available* | Pico is no longer maintained; native CSS now covers what libraries did; no dependency and no build step; Copilot writes plain CSS well when guided (DEC-62) |
+| **DEC-75 Visual style** *(8 Dec)* | Calm, card-based; warm neutrals; one accent colour per app chosen by a Copier question; system font at 17 px; 44 px tap targets; 10 px corners, thin borders; no icons at first; light mode only for now; AA contrast. Detail in Architecture section 5 | Agreed from a preview page; simple to build, print and keep consistent across three apps |
 | **DEC-40 Actions** | Each app's behaviour lives in minimal `@action` functions (read, propose, change), the one way in for screens, the AI and a future MCP server. No base classes, hooks or generated actions. *AI direct or via MCP: see DEC-64* | Same clean interface everywhere; access checked once |
 | **DEC-65 Resource groups** *(7 Dec)* | One resource group for the shared parts, plus one per app; everything tagged by app | Lets each app's deploy identity be limited to its own group |
 | **DEC-66 No passwords or stored secrets** *(7 Dec)* | GitHub Actions signs in to Azure without a stored secret; apps reach their database by managed identity; the sign-in providers' client secrets are set by hand in Azure, never in GitHub | Nothing secret to leak from the repos |
