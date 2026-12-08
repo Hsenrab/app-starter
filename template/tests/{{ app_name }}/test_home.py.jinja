@@ -1,0 +1,10 @@
+import pytest
+from django.utils.html import escape
+
+
+@pytest.mark.django_db
+def test_home(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert escape({{ app_title | tojson }}) in response.content.decode()

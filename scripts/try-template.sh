@@ -40,6 +40,22 @@ files=(
   docs/decisions.md
   docs/shared/architecture.md
   docs/shared/decisions.md
+  .github/workflows/copilot-setup-steps.yml
+  .python-version
+  .node-version
+  .gitignore
+  requirements/shared.txt
+  requirements.txt
+  manage.py
+  config/settings.py
+  config/urls.py
+  config/app_settings.py
+  shared/__init__.py
+  badges/apps.py
+  badges/urls.py
+  badges/views.py
+  badges/templates/badges/home.html
+  tests/badges/test_home.py
 )
 for file in "${files[@]}"; do
   test -f "$tmp/app/$file"
@@ -47,6 +63,14 @@ done
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
+
+(
+  cd "$tmp/app"
+  export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
+  ruff check .
+  ruff format --check .
+  pytest
+)
 
 owned=(
   README.md
@@ -60,6 +84,14 @@ for file in "${owned[@]}"; do
   printf '\nApp-owned change\n' >> "$tmp/app/$file"
   printf '\nTemplate change\n' >> "$tmp/template/template/$file.jinja"
 done
+for file in requirements.txt config/app_settings.py badges/views.py; do
+  printf '\n# App-owned change\n' >> "$tmp/app/$file"
+  source_file="${file/badges/\{\{ app_name \}\}}"
+  printf '\n# Template change\n' >> "$tmp/template/template/$source_file.jinja"
+  owned+=("$file")
+done
+rm "$tmp/app/tests/badges/test_home.py"
+owned+=(tests/badges/test_home.py)
 rm "$tmp/app/docs/design.md"
 mkdir "$tmp/expected"
 for file in "${owned[@]}"; do
