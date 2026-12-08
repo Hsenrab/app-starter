@@ -1,6 +1,6 @@
 # Architecture
 
-**Version 1.4 · 8 December 2026**
+**Version 1.5 · 8 December 2026**
 
 How the badge tracker (`badges`), Yonder (`yonder`) and outofmymind (`outofmymind`) are built. Shared decisions and their reasons are in [decisions.md](decisions.md) in this folder; each app's own decisions are in its `docs/decisions.md`.
 
@@ -69,6 +69,7 @@ flowchart TB
 ```
 README.md                    A
 .copier-answers.yml          S   never edit by hand
+.gitattributes               S   line endings (DEC-80)
 .devcontainer/               S   ready-made VS Code environment
 .github/
   copilot-instructions.md    A
@@ -144,7 +145,7 @@ specs/                       A   only once Spec Kit is needed
 | App styles | One optional `app.css` per app, using the shared tokens. No inline styles, no other library's classes |
 | Interactive bits | Native HTML first: `<dialog>`, `<details>`, popover; HTMX for the rest |
 | Browsers | Baseline *Widely available* (iPhone Safari and current desktop browsers); newer features only as an extra that can fail safely |
-| Copilot | **Must use Chrome's Modern Web Guidance skill** for any HTML, CSS or browser work, together with our stylesheet rules. Installed in every repo by the starter (pinned version, updated through Copier) |
+| Copilot | **Must use Chrome's Modern Web Guidance skill** for any HTML, CSS or browser work, together with our stylesheet rules. Committed in every repo by the starter at a pinned version (v1.0.4), with its helper tool pinned to match; updated through Copier (DEC-79) |
 
 ---
 
