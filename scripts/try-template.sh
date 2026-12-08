@@ -19,7 +19,7 @@ git -C "$tmp/template" add .
 git -C "$tmp/template" commit -qm "Initial template"
 git -C "$tmp/template" tag v0.1.0
 
-answers=(-d app_name=badges -d "app_title=Badge tracker" -d "description=Track badges")
+answers=(-d app_name=badges -d "app_title=Badges 😀 &" -d "description=Track badges")
 if copier copy --defaults -d app_name=Bad-Name -d "app_title=Badge tracker" \
   -d "description=Track badges" "$tmp/template" "$tmp/invalid" >"$tmp/invalid.log" 2>&1; then
   echo "Invalid app_name was accepted" >&2

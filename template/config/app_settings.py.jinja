@@ -1,2 +1,4 @@
+import json
+
 APP_NAME = {{ app_name | tojson }}
-APP_TITLE = {{ app_title | tojson }}
+APP_TITLE = json.loads(r'''{{ app_title | tojson }}''')

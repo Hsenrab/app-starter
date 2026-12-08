@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from django.utils.html import escape
 
@@ -5,6 +7,7 @@ from django.utils.html import escape
 @pytest.mark.django_db
 def test_home(client):
     response = client.get("/")
+    title = json.loads(r'''{{ app_title | tojson }}''')
 
     assert response.status_code == 200
-    assert escape({{ app_title | tojson }}) in response.content.decode()
+    assert escape(title) in response.content.decode()
