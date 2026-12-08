@@ -28,6 +28,16 @@ fi
 grep -q "Use lowercase letters and underscores only" "$tmp/invalid.log"
 echo "Invalid app_name rejected"
 
+for name in json pathlib email psycopg sqlparse; do
+  if copier copy --defaults -d "app_name=$name" -d "app_title=Badge tracker" \
+    -d "description=Track badges" "$tmp/template" "$tmp/invalid-$name" >"$tmp/invalid.log" 2>&1; then
+    echo "Conflicting app_name $name was accepted" >&2
+    exit 1
+  fi
+  grep -q "Choose a name that does not conflict with the starter" "$tmp/invalid.log"
+done
+echo "Conflicting app names rejected"
+
 copier copy --defaults "${answers[@]}" "$tmp/template" "$tmp/app"
 files=(
   .copier-answers.yml
@@ -63,6 +73,18 @@ done
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
+
+cp "$tmp/app/config/app_settings.py" "$tmp/app_settings.py"
+cat >> "$tmp/app/config/app_settings.py" <<'EOF'
+TIME_ZONE = "Europe/London"
+INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.staticfiles", APP_NAME]
+EOF
+(
+  cd "$tmp/app"
+  DJANGO_DEVELOPMENT=1 DJANGO_SETTINGS_MODULE=config.settings python -c \
+    'from django.conf import settings; assert settings.TIME_ZONE == "Europe/London"; assert "django.contrib.staticfiles" in settings.INSTALLED_APPS; assert settings.APP_NAME == "badges"'
+)
+mv "$tmp/app_settings.py" "$tmp/app/config/app_settings.py"
 
 (
   cd "$tmp/app"

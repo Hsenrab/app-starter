@@ -53,3 +53,7 @@ DATABASES = {
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+globals().update(
+    {name: value for name, value in vars(app_settings).items() if name.isupper()}
+)
