@@ -1,6 +1,6 @@
 # Architecture
 
-**Version 1.5 · 8 December 2026**
+**Version 1.7 · 8 December 2026**
 
 How the badge tracker (`badges`), Yonder (`yonder`) and outofmymind (`outofmymind`) are built. Shared decisions and their reasons are in [decisions.md](decisions.md) in this folder; each app's own decisions are in its `docs/decisions.md`.
 
@@ -56,6 +56,7 @@ flowchart TB
 | Access | Each app's deploy identity can change only its own resource group and database |
 | Resource groups | One for the shared parts, plus **one per app**; everything tagged by app. The deploy spike checks an app's web app can use the plan in the shared group |
 | Secrets | None stored in GitHub. The sign-in providers' client secrets are set by hand in Azure, once per app |
+| Deploy sign-in | GitHub Actions signs in to Azure without a secret, and Azure only accepts that sign-in from `main` (DEC-82) |
 | Monitoring | One shared workspace with a **daily data cap**, so a noisy app can't run up the bill |
 | Deploy | Backup → infrastructure → database changes → code → "does it load and sign in" check. A failed backup stops it |
 | Restore | Restores the whole server to a new copy; take the one app's database from it. Hand exports cover a single app |
@@ -143,7 +144,8 @@ specs/                       A   only once Spec Kit is needed
 | Accessibility | AA colour contrast, visible focus outline, respects "reduce motion" |
 | App colours | An app's own colours (e.g. the six badge theme colours) are tokens in its `app.css`, never in the shared stylesheet |
 | App styles | One optional `app.css` per app, using the shared tokens. No inline styles, no other library's classes |
-| Interactive bits | Native HTML first: `<dialog>`, `<details>`, popover; HTMX for the rest |
+| Interactive bits | Native HTML first: `<dialog>`, `<details>`, popover; HTMX for the rest. The only JavaScript: a few lines to open a `<dialog>` (DEC-87) |
+| Printing | One shared `print.css`: A4 portrait, 12 mm margins, one record per page, nothing split across pages, buttons and menus hidden, colours kept; chips never shrink. Printable pages show an on-screen hint: print at 100% with "Background graphics" ticked (DEC-87) |
 | Browsers | Baseline *Widely available* (iPhone Safari and current desktop browsers); newer features only as an extra that can fail safely |
 | Copilot | **Must use Chrome's Modern Web Guidance skill** for any HTML, CSS or browser work, together with our stylesheet rules. Committed in every repo by the starter at a pinned version (v1.0.4), with its helper tool pinned to match; updated through Copier (DEC-79) |
 
