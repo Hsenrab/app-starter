@@ -3,9 +3,10 @@
 When a Task is closed as completed, the workflow looks at its parent Feature's
 sub-issues in order and starts the first open, unassigned Task without `hold`
 or `waiting-for-me`. It waits if Copilot already has three open issues in this
-repository. It only advances local Task and Feature issues. Runs are queued so
-each completed Task closure is processed. If no eligible task remains, it
-comments on the Feature once.
+repository. It only advances local Task and Feature issues. Next-task jobs are
+queued without blocking pull request review jobs, so each completed Task
+closure is processed. If no eligible task remains, it comments on the Feature
+once.
 The assignment uses `main` by default; set the repository variable
 `TASK_BASE_BRANCH` to use another base branch.
 
@@ -47,8 +48,9 @@ to trigger the chain again.
 
 ## Test before enabling
 
-In Actions → Start next task → Run workflow, select the branch containing the
-workflow, enter the number of a task already closed as completed with a Feature
-parent, and leave **dry_run** checked. Inspect the run log for the proposed
+In Actions → Start next task → Run workflow, select the `main` branch (manual
+runs on other branches skip the next-task job), enter the number of a task
+already closed as completed with a Feature parent, and leave **dry_run**
+checked. Inspect the run log for the proposed
 assignment or comment. Dry runs make no changes. Uncheck **dry_run** only when
 you intend to apply the result.

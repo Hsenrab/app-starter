@@ -18,14 +18,16 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: next-task
-  queue: max
-
 jobs:
   next-task:
-    if: github.event_name == 'workflow_dispatch' || github.event.issue.state_reason == 'completed'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'issues' && github.event.issue.state_reason == 'completed')
     runs-on: ubuntu-latest
+    concurrency:
+      group: next-task
+      cancel-in-progress: false
+      queue: max
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       GH_REPO: ${{ github.repository }}

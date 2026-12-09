@@ -162,6 +162,17 @@ contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks do
 workflow="$dir/../workflows/next-task.yml"
 [[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
 if grep -q '^    permissions:' "$workflow"; then echo "Jobs must not override workflow permissions"; exit 1; fi
+if grep -q '^concurrency:' "$workflow"; then echo "Concurrency must not apply to the entire workflow"; exit 1; fi
+sed -n '/^  next-task:/,/^  finished-task:/p' "$workflow" >"$tmp/next-task-job.yml"
+for condition in \
+  "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||" \
+  "      (github.event_name == 'issues' && github.event.issue.state_reason == 'completed')" \
+  "    concurrency:" \
+  "      group: next-task" \
+  "      cancel-in-progress: false" \
+  "      queue: max"; do
+  grep -Fxq "$condition" "$tmp/next-task-job.yml" || { echo "Missing next-task condition: $condition"; exit 1; }
+done
 for condition in \
   "pull_request_target:" \
   "types: [edited, closed]" \
