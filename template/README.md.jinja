@@ -6,6 +6,15 @@ Created from app-starter.
 
 For local development, set `DJANGO_DEVELOPMENT=1` to enable local-only defaults and connect to PostgreSQL on `127.0.0.1:5432` with database, user, and development password `postgres`. Set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` to override the connection. The test database user must be allowed to create databases.
 
-Outside local development, leave `DJANGO_DEVELOPMENT` unset and supply `DJANGO_SECRET_KEY`, `POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. Set `DJANGO_ALLOWED_HOSTS` to a comma-separated list of hosts, and set `DJANGO_DEBUG=1` only when debugging.
+The dev stand-in requires `DJANGO_DEVELOPMENT=1` and refuses to start on Azure App Service. Real sign-in is not included yet; do not deploy this version.
 
-Install dependencies with `python -m pip install -r requirements.txt`, run `python manage.py migrate`, then `python manage.py runserver` and open <http://127.0.0.1:8000/>. A dev-container configuration is not included yet.
+Install dependencies with `python -m pip install -r requirements.txt`, run `python manage.py migrate`, then `python manage.py runserver` and open <http://127.0.0.1:8000/>.
+
+Choose Owner or View only on the test-person page. To switch, visit <http://127.0.0.1:8000/dev/people/> and choose the other person. The choice lasts for the browser session.
+
+To use the dev container on Windows:
+
+1. Install and start Docker Desktop, and install VS Code and its Dev Containers extension.
+2. Open the generated app folder in VS Code and select **Dev Containers: Reopen in Container**.
+3. Wait for the container to build and install dependencies and run migrations.
+4. In the container terminal, run `python manage.py runserver 0.0.0.0:8000` and open <http://localhost:8000/>.
