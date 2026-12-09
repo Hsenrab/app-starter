@@ -4,7 +4,7 @@ on:
   issues:
     types: [closed]
   pull_request_target:
-    types: [edited]
+    types: [edited, closed]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -102,12 +102,116 @@ jobs:
 
           review_comments=$(gh api --paginate --slurp \
             "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$review_id/comments?per_page=100")
-          if ! jq -e '[.[][]] | length > 0' <<<"$review_comments" >/dev/null; then
-            echo "The Copilot review has no comments; stopping."
+          review_severities=$(jq -c --argjson id "$review_id" '
+            [.[][] | select(.id == $id) | .body // "" | split("\n")[] |
+              try capture("alt=\"(?<severity>High|Medium|Low) severity\"[^\\n]*discussion_r(?<id>[0-9]+)") catch empty] |
+            map({key: .id, value: .severity}) | from_entries
+          ' <<<"$reviews")
+          if ! jq -e --argjson severities "$review_severities" '
+            any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) as $severity |
+            $severity == "high" or $severity == "medium")' <<<"$review_comments" >/dev/null; then
+            echo "The Copilot review has no High or Medium comments; stopping."
             exit 0
           fi
 
           gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" \
             -f 'labels[]=review-fixed' >/dev/null
           gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            -f 'body=@copilot Please address the Copilot code review comments on this pull request.' >/dev/null
+            -f "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description." >/dev/null
+
+  review-follow-ups:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'copilot/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Create review follow-up issues
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          def api(path, payload=None):
+              args = ["gh", "api"]
+              if payload is None:
+                  args += ["--paginate", "--slurp", path]
+              else:
+                  args += ["--method", "POST", path, "--input", "-"]
+              result = subprocess.run(
+                  args, input=json.dumps(payload) if payload is not None else None,
+                  text=True, capture_output=True, check=True,
+              )
+              return json.loads(result.stdout)
+
+          def cells(line):
+              line = line.strip().strip("|")
+              return [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", line)]
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event_file:
+              body = json.load(event_file)["pull_request"].get("body") or ""
+          section = re.search(
+              r"(?im)^#{1,6}\s+Review comments not fixed\s*#*\s*$"
+              r"(.*?)(?=^#{1,6}\s|\Z)", body, re.DOTALL,
+          )
+          rows = []
+          if section:
+              lines = section.group(1).splitlines()
+              for index, line in enumerate(lines[:-1]):
+                  header = [cell.casefold() for cell in cells(line)]
+                  required = ["severity", "file and line", "comment (one line)", "reason", "follow-up"]
+                  if header != required:
+                      continue
+                  separator = cells(lines[index + 1])
+                  if len(separator) != len(header) or not all(
+                      re.fullmatch(r":?-{3,}:?", cell) for cell in separator
+                  ):
+                      continue
+                  for line in lines[index + 2:]:
+                      if "|" not in line:
+                          break
+                      row = cells(line)
+                      if len(row) == len(header) and row[4].casefold() == "yes" and row[2]:
+                          rows.append(row)
+                          if len(rows) == 3:
+                              break
+                  break
+          if not rows:
+              raise SystemExit(0)
+
+          repo = os.environ["GH_REPO"]
+          pr_number = os.environ["PR_NUMBER"]
+          base = f"repos/{repo}"
+          issues = api(f"{base}/issues?state=open&per_page=100")
+          titles = {issue["title"] for page in issues for issue in page
+                    if "pull_request" not in issue}
+          labels = {label["name"] for page in api(f"{base}/labels?per_page=100") for label in page}
+          for severity, location, comment, reason, _ in rows:
+              title = f"Review follow-up: {comment}"
+              if title in titles:
+                  continue
+              issue_labels = ["from-review"]
+              if severity.casefold() == "high":
+                  issue_labels.append("high")
+              for label in issue_labels:
+                  if label not in labels:
+                      api(f"{base}/labels", {"name": label, "color": "ededed"})
+                      labels.add(label)
+              issue_body = (f"Severity: {severity}\n\nFile and line: {location}\n\n"
+                            f"Reason: {reason}\n\nPull request: https://github.com/{repo}/pull/{pr_number}")
+              api(f"{base}/issues", {"title": title, "body": issue_body, "labels": issue_labels})
+              titles.add(title)
+          PY

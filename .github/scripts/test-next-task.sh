@@ -18,6 +18,51 @@ gh() {
       repos/*) endpoint=$arg ;;
     esac
   done
+  if [[ ${TEST_KIND:-} == finished ]]; then
+    case "$endpoint" in
+      'repos/owner/repo/pulls/42') echo false ;;
+      *'/requested_reviewers') echo request >>"$CALLS" ;;
+      *'/reviews?per_page=100')
+        if [[ -e "$tmp/review-requested" ]]; then
+          jq -n --arg scenario "$SCENARIO" '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}},
+            {"id":2,"user":{"login":"copilot-pull-request-reviewer[bot]"},
+             "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]'
+        else
+          touch "$tmp/review-requested"
+          echo '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}}]]'
+        fi ;;
+      *'/labels?per_page=100')
+        if [[ "$SCENARIO" == labeled ]]; then echo '[[{"name":"review-fixed"}]]'; else echo '[[]]'; fi ;;
+      *'/reviews/2/comments?per_page=100')
+        case "$SCENARIO" in
+          high) echo '[[{"severity":"High"}]]' ;;
+          medium) echo '[[{"severity":"Medium"}]]' ;;
+          missing) echo '[[{}]]' ;;
+          low) echo '[[{"severity":"Low"}]]' ;;
+          overview_low) echo '[[{"id":123}]]' ;;
+          mixed) echo '[[{"severity":"Low"},{"severity":"High"}]]' ;;
+          *) echo '[[]]' ;;
+        esac ;;
+      *'/labels') echo "label $*" >>"$CALLS" ;;
+      *'/comments') echo "comment $*" >>"$CALLS" ;;
+      *) echo "Unexpected finished-task call: $*" >&2; return 1 ;;
+    esac
+    return
+  fi
+  if [[ ${TEST_KIND:-} == followup ]]; then
+    case "$endpoint" in
+      'repos/owner/repo/issues?state=open&per_page=100')
+        echo '[[{"title":"Review follow-up: Existing"},{"title":"Review follow-up: PR only","pull_request":{}}]]' ;;
+      'repos/owner/repo/labels?per_page=100') echo '[[]]' ;;
+      'repos/owner/repo/labels'|'repos/owner/repo/issues')
+        printf '%s ' "$endpoint" >>"$CALLS"
+        cat >>"$CALLS"
+        echo >>"$CALLS"
+        echo '{}' ;;
+      *) echo "Unexpected follow-up call: $*" >&2; return 1 ;;
+    esac
+    return
+  fi
   case "$query" in
     *IssueParent*)
       jq --arg scenario "$SCENARIO" '{
@@ -117,7 +162,7 @@ contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks do
 workflow="$dir/../workflows/next-task.yml"
 for condition in \
   "pull_request_target:" \
-  "types: [edited]" \
+  "types: [edited, closed]" \
   "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
   "github.event.pull_request.head.repo.full_name == github.repository" \
   "startsWith(github.event.changes.title.from, '[WIP]')" \
@@ -149,4 +194,74 @@ for mutation in \
     exit 1
   fi
 done
+
+extract_step() {
+  awk -v step="$1" '
+    $0 ~ "- name: " step { found = 1; next }
+    found && /^        run: \|$/ { in_run = 1; next }
+    in_run && /^          / { print substr($0, 11); next }
+    in_run && /^$/ { print ""; next }
+    in_run { exit }
+  ' "$workflow" >"$2"
+}
+extract_step "Mark ready, request review, and process review comments" "$tmp/finished.sh"
+extract_step "Create review follow-up issues" "$tmp/followup.sh"
+export tmp PR_NUMBER=42 TEST_KIND=finished
+for scenario in high medium missing mixed low overview_low empty labeled; do
+  export SCENARIO=$scenario
+  : >"$CALLS"
+  rm -f "$tmp/review-requested"
+  bash "$tmp/finished.sh" >"$tmp/output"
+  contains "$CALLS" request
+  if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed ]]; then
+    contains "$CALLS" 'labels[]=review-fixed'
+    contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
+  else
+    [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task writes:"; cat "$CALLS"; exit 1; }
+  fi
+done
+
+sed -n '/^  review-follow-ups:/,$p' "$workflow" >"$tmp/followup-job.yml"
+for condition in \
+  "github.event_name == 'pull_request_target'" \
+  "github.event.action == 'closed'" \
+  "github.event.pull_request.merged == true" \
+  "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
+  "github.event.pull_request.head.repo.full_name == github.repository"; do
+  grep -Fq "$condition" "$tmp/followup-job.yml" || { echo "Missing follow-up condition: $condition"; exit 1; }
+done
+if grep -Fq 'actions/checkout' "$tmp/followup-job.yml"; then echo "Follow-up job must not check out code"; exit 1; fi
+mkdir "$tmp/bin"
+cat >"$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+gh "$@"
+EOF
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH" TEST_KIND=followup GITHUB_EVENT_PATH="$tmp/event.json"
+body='### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| Low | a:1 | Skip | Style | no |
+| High | a:2 | Existing | Out of scope | yes |
+| High | a:3 | New \| high | Needs a decision | yes |
+| Medium | b:4 | PR only | Too big for the benefit | yes |
+| Medium | b:5 | Fourth | Out of scope | yes |
+### Other
+| High | x:1 | Outside | Out of scope | yes |'
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+contains "$CALLS" '"name": "from-review"'
+contains "$CALLS" '"name": "high"'
+contains "$CALLS" '"title": "Review follow-up: New | high"'
+contains "$CALLS" '"title": "Review follow-up: PR only"'
+contains "$CALLS" 'Severity: High\n\nFile and line: a:3\n\nReason: Needs a decision\n\nPull request: https://github.com/owner/repo/pull/42'
+contains "$CALLS" '"labels": ["from-review", "high"]'
+contains "$CALLS" '"labels": ["from-review"]'
+[[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 2 ]] || { echo "Unexpected follow-up issues:"; cat "$CALLS"; exit 1; }
+if grep -Fq 'Review follow-up: Fourth' "$CALLS"; then echo "Exceeded follow-up limit"; exit 1; fi
+jq -n '{pull_request:{body:"No follow-ups"}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
 echo "next-task fixture tests passed"

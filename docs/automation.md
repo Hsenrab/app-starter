@@ -11,10 +11,22 @@ The assignment uses `main` by default; set the repository variable
 
 When a Copilot-created pull request is renamed from `[WIP]`, the `finished-task`
 job marks a draft ready for review, requests a Copilot review, and waits up to
-20 minutes for it. If the review has comments and the pull request does not
-already have the `review-fixed` label, the job adds that label and asks Copilot
-to address the comments. The label prevents a follow-up review from reopening
-the task; remove it only when another review cycle should be requested.
+20 minutes for it. If the review has a High or Medium comment and the pull
+request does not already have the `review-fixed` label, the job adds that label
+and asks Copilot to apply the shared review-fix rules. A comment without a
+severity is treated as Medium; Low-only reviews do not trigger a fix round.
+The label prevents a follow-up review from reopening the task; remove it only
+when another review cycle should be requested.
+
+When a same-repository Copilot pull request is merged, the `review-follow-ups`
+job reads the `Review comments not fixed` table in its description. It considers
+at most the first three rows marked `yes` in the `Follow-up` column and creates
+an unassigned issue for each, unless an open issue already has the same title.
+Each issue has the `from-review` label, and High-severity issues also have
+`high`; missing labels are created automatically. These issues are not added to
+the task chain. The expected table columns are `Severity`, `File and line`,
+`Comment (one line)`, `Reason`, and `Follow-up`, as specified in
+`.github/instructions/shared-review-fixes.instructions.md`.
 
 ## One-time setup and renewal
 
