@@ -8,6 +8,17 @@ def test_owner_can_add_notes(client):
     response = client.get("/example/")
     assert b"first note" in response.content
     assert b"Add note" in response.content
+    assert b'<label for="note-text">Note</label>' in response.content
+
+
+@pytest.mark.django_db
+def test_owner_cannot_add_note_longer_than_200_characters(client):
+    client.post("/dev/people/", {"email": "owner@example.invalid"})
+    response = client.post("/example/", {"text": "x" * 201})
+    assert response.status_code == 400
+    assert b"Ensure this value has at most 200 characters" in response.content
+    assert b"x" * 201 not in response.content
+    assert b'role="alert"' in response.content
 
 
 @pytest.mark.django_db

@@ -12,4 +12,7 @@ def list_notes(person):
 @action(kind="change", level="owner")
 def add_note(person, text):
     """Add a note."""
-    return Note.objects.create(text=text)
+    note = Note(text=text)
+    note.full_clean()
+    note.save()
+    return note

@@ -9,7 +9,9 @@
   {% if can_add %}
   <form method="post">
     {% csrf_token %}
-    <input name="text" maxlength="200" required>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <label for="note-text">Note</label>
+    <input id="note-text" name="text" maxlength="200" required>
     <button type="submit">Add note</button>
   </form>
   {% else %}

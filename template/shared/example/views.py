@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -14,7 +15,19 @@ def notes(request):
     if request.method == "POST":
         text = request.POST.get("text", "").strip()
         if text and can_add:
-            add_note(request.person, text)
+            try:
+                add_note(request.person, text)
+            except ValidationError as error:
+                return render(
+                    request,
+                    "example/notes.html",
+                    {
+                        "notes": list_notes(request.person),
+                        "can_add": can_add,
+                        "error": error.messages[0],
+                    },
+                    status=400,
+                )
         return redirect("example_notes")
     return render(
         request,
