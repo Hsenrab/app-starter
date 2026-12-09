@@ -1,0 +1,36 @@
+name: Start next task
+
+on:
+  issues:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Completed task issue number
+        required: true
+        type: string
+      dry_run:
+        description: Log proposed changes without making them
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency: next-task
+
+jobs:
+  next-task:
+    if: github.event_name == 'workflow_dispatch' || github.event.issue.state_reason == 'completed'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.inputs.issue_number || github.event.issue.number }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      TASK_BASE_BRANCH: ${{ vars.TASK_BASE_BRANCH || 'main' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          token: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          persist-credentials: false
+      - run: bash .github/scripts/next-task.sh
