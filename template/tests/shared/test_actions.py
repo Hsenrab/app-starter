@@ -3,6 +3,7 @@ import pytest
 from shared.access.models import Person
 from shared.actions import ACTIONS, NotAllowed
 from shared.example.actions import add_note, list_notes
+from shared.example.models import Note
 
 
 def person(email):
@@ -19,6 +20,21 @@ def test_action_access_for_both_levels():
     with pytest.raises(NotAllowed):
         add_note(viewer, "nope")
     assert len(list_notes(viewer)) == 1
+
+
+@pytest.mark.django_db
+def test_inactive_people_cannot_read_or_change_actions():
+    for email in ("owner@example.invalid", "viewer@example.invalid"):
+        inactive_person = person(email)
+        inactive_person.active = False
+        inactive_person.save()
+
+        with pytest.raises(NotAllowed):
+            list_notes(inactive_person)
+        with pytest.raises(NotAllowed):
+            add_note(inactive_person, "nope")
+
+    assert Note.objects.count() == 0
 
 
 def test_actions_are_listed_with_descriptions():
