@@ -61,6 +61,10 @@ files=(
   config/urls.py
   config/app_settings.py
   shared/__init__.py
+  shared/access/models.py
+  shared/access/migrations/0001_initial.py
+  shared/access/templates/access/choose_person.html
+  tests/shared/test_access.py
   badges/apps.py
   badges/urls.py
   badges/views.py

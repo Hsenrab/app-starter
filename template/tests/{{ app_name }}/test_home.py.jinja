@@ -5,7 +5,9 @@ from django.utils.html import escape
 
 
 @pytest.mark.django_db
-def test_home(client):
+@pytest.mark.parametrize("email", ["owner@example.invalid", "viewer@example.invalid"])
+def test_home(client, email):
+    client.post("/dev/people/", {"email": email})
     response = client.get("/")
     title = json.loads(r'''{{ app_title | tojson }}''')
 
