@@ -160,6 +160,8 @@ run remote_task
 contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
 
 workflow="$dir/../workflows/next-task.yml"
+[[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
+if grep -q '^    permissions:' "$workflow"; then echo "Jobs must not override workflow permissions"; exit 1; fi
 for condition in \
   "pull_request_target:" \
   "types: [edited, closed]" \
@@ -251,13 +253,13 @@ body='### Review comments not fixed
 jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
 : >"$CALLS"
 bash "$tmp/followup.sh"
-contains "$CALLS" '"name": "from-review"'
-contains "$CALLS" '"name": "high"'
-contains "$CALLS" '"title": "Review follow-up: New | high"'
-contains "$CALLS" '"title": "Review follow-up: PR only"'
+contains "$CALLS" '"name":"from-review"'
+contains "$CALLS" '"name":"high"'
+contains "$CALLS" '"title":"Review follow-up: New | high"'
+contains "$CALLS" '"title":"Review follow-up: PR only"'
 contains "$CALLS" 'Severity: High\n\nFile and line: a:3\n\nComment: New | high\n\nReason: Needs a decision\n\nPull request: https://github.com/owner/repo/pull/42'
-contains "$CALLS" '"labels": ["from-review", "high"]'
-contains "$CALLS" '"labels": ["from-review"]'
+contains "$CALLS" '"labels":["from-review","high"]'
+contains "$CALLS" '"labels":["from-review"]'
 [[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 2 ]] || { echo "Unexpected follow-up issues:"; cat "$CALLS"; exit 1; }
 if grep -Fq 'Review follow-up: Fourth' "$CALLS"; then echo "Exceeded follow-up limit"; exit 1; fi
 long_comment=$(printf '%0239d' 0)
@@ -274,7 +276,27 @@ jq -e --arg comment "$long_comment" '
   (.title | length) == 256 and
   (.body | contains("Comment: " + $comment))
 ' < <(sed -n 's|^repos/owner/repo/issues ||p' "$CALLS" | head -n 1) >/dev/null
-contains "$CALLS" '"title": "Review follow-up: Later"'
+contains "$CALLS" '"title":"Review follow-up: Later"'
+body='### REVIEW COMMENTS NOT FIXED ###
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| HIGH | a:1 | Duplicate | Out of scope | YES |
+| Medium | a:2 | Duplicate | Out of scope | yes |
+End of table
+| High | a:3 | Outside | Out of scope | yes |'
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+[[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 1 ]] || { echo "Expected one deduplicated follow-up:"; cat "$CALLS"; exit 1; }
+contains "$CALLS" '"labels":["from-review","high"]'
+body='### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|--|---|---|---|---|
+| High | a:1 | Invalid table | Out of scope | yes |'
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
 jq -n '{pull_request:{body:"No follow-ups"}}' >"$GITHUB_EVENT_PATH"
 : >"$CALLS"
 bash "$tmp/followup.sh"

@@ -48,9 +48,6 @@ jobs:
       startsWith(github.event.changes.title.from, '[WIP]') &&
       !startsWith(github.event.pull_request.title, '[WIP]')
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -127,10 +124,6 @@ jobs:
       startsWith(github.event.pull_request.head.ref, 'copilot/') &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: read
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -139,80 +132,69 @@ jobs:
       - name: Create review follow-up issues
         shell: bash
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import subprocess
+          set -euo pipefail
 
-          def api(path, payload=None):
-              args = ["gh", "api"]
-              if payload is None:
-                  args += ["--paginate", "--slurp", path]
-              else:
-                  args += ["--method", "POST", path, "--input", "-"]
-              result = subprocess.run(
-                  args, input=json.dumps(payload) if payload is not None else None,
-                  text=True, capture_output=True, check=True,
-              )
-              return json.loads(result.stdout)
+          rows=$(jq -c '
+            def trim: gsub("^\\s+|\\s+$"; "");
+            def cells: trim | gsub("^\\|+|\\|+$"; "") |
+              split("(?<!\\\\)\\|"; "") | map(trim | gsub("\\\\\\|"; "|"));
+            (.pull_request.body // "" | split("\n")) as $lines |
+            ([$lines | to_entries[] |
+              select(.value | test("^#{1,6}\\s+Review comments not fixed\\s*#*\\s*$"; "i")) |
+              .key] | first) as $start |
+            if $start == null then []
+            else
+              $lines[$start + 1:] as $after |
+              ([$after | to_entries[] | select(.value | test("^#{1,6}\\s")) | .key] |
+                first // ($after | length)) as $end |
+              $after[:$end] as $section |
+              ([$section | to_entries[] |
+                select((.value | cells | map(ascii_downcase)) ==
+                  ["severity", "file and line", "comment (one line)", "reason", "follow-up"]) |
+                .key as $i |
+                select(($section[$i + 1] // "" | cells) as $separator |
+                  ($separator | length) == 5 and
+                  all($separator[]; test("^:?-{3,}:?$"))) |
+                $i] | first) as $header |
+              if $header == null then []
+              else
+                reduce $section[$header + 2:][] as $line
+                  ({rows: [], done: false};
+                    if .done then .
+                    elif ($line | contains("|") | not) then .done = true
+                    else ($line | cells) as $row |
+                      if ($row | length) == 5 and ($row[4] | ascii_downcase) == "yes" and $row[2] != ""
+                      then .rows += [$row] else . end
+                    end) | .rows[:3]
+              end
+            end
+          ' "$GITHUB_EVENT_PATH")
+          if [[ "$rows" == '[]' ]]; then exit 0; fi
 
-          def cells(line):
-              line = line.strip().strip("|")
-              return [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", line)]
-
-          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event_file:
-              body = json.load(event_file)["pull_request"].get("body") or ""
-          section = re.search(
-              r"(?im)^#{1,6}\s+Review comments not fixed\s*#*\s*$"
-              r"(.*?)(?=^#{1,6}\s|\Z)", body, re.DOTALL,
-          )
-          rows = []
-          if section:
-              lines = section.group(1).splitlines()
-              for index, line in enumerate(lines[:-1]):
-                  header = [cell.casefold() for cell in cells(line)]
-                  required = ["severity", "file and line", "comment (one line)", "reason", "follow-up"]
-                  if header != required:
-                      continue
-                  separator = cells(lines[index + 1])
-                  if len(separator) != len(header) or not all(
-                      re.fullmatch(r":?-{3,}:?", cell) for cell in separator
-                  ):
-                      continue
-                  for line in lines[index + 2:]:
-                      if "|" not in line:
-                          break
-                      row = cells(line)
-                      if len(row) == len(header) and row[4].casefold() == "yes" and row[2]:
-                          rows.append(row)
-                          if len(rows) == 3:
-                              break
-                  break
-          if not rows:
-              raise SystemExit(0)
-
-          repo = os.environ["GH_REPO"]
-          pr_number = os.environ["PR_NUMBER"]
-          base = f"repos/{repo}"
-          issues = api(f"{base}/issues?state=open&per_page=100")
-          titles = {issue["title"] for page in issues for issue in page
-                    if "pull_request" not in issue}
-          labels = {label["name"] for page in api(f"{base}/labels?per_page=100") for label in page}
-          for severity, location, comment, reason, _ in rows:
-              title = f"Review follow-up: {comment}"[:256]
-              if title in titles:
-                  continue
-              issue_labels = ["from-review"]
-              if severity.casefold() == "high":
-                  issue_labels.append("high")
-              for label in issue_labels:
-                  if label not in labels:
-                      api(f"{base}/labels", {"name": label, "color": "ededed"})
-                      labels.add(label)
-              issue_body = (f"Severity: {severity}\n\nFile and line: {location}\n\n"
-                            f"Comment: {comment}\n\n"
-                            f"Reason: {reason}\n\nPull request: https://github.com/{repo}/pull/{pr_number}")
-              api(f"{base}/issues", {"title": title, "body": issue_body, "labels": issue_labels})
-              titles.add(title)
-          PY
+          base="repos/$GH_REPO"
+          issues=$(gh api --paginate --slurp "$base/issues?state=open&per_page=100")
+          titles=$(jq -c '[.[][] | select(has("pull_request") | not) | .title]' <<<"$issues")
+          labels=$(gh api --paginate --slurp "$base/labels?per_page=100" | jq -c '[.[][] | .name]')
+          while IFS= read -r row; do
+            severity=$(jq -r '.[0]' <<<"$row")
+            location=$(jq -r '.[1]' <<<"$row")
+            comment=$(jq -r '.[2]' <<<"$row")
+            reason=$(jq -r '.[3]' <<<"$row")
+            title=$(jq -nr --arg comment "$comment" '("Review follow-up: " + $comment)[:256]')
+            if jq -e --arg title "$title" 'index($title) != null' <<<"$titles" >/dev/null; then continue; fi
+            issue_labels='["from-review"]'
+            if [[ "${severity,,}" == high ]]; then issue_labels='["from-review","high"]'; fi
+            while IFS= read -r label; do
+              if ! jq -e --arg label "$label" 'index($label) != null' <<<"$labels" >/dev/null; then
+                jq -nc --arg name "$label" '{name: $name, color: "ededed"}' |
+                  gh api --method POST "$base/labels" --input - >/dev/null
+                labels=$(jq -c --arg label "$label" '. + [$label]' <<<"$labels")
+              fi
+            done < <(jq -r '.[]' <<<"$issue_labels")
+            issue_body=$(printf 'Severity: %s\n\nFile and line: %s\n\nComment: %s\n\nReason: %s\n\nPull request: https://github.com/%s/pull/%s' \
+              "$severity" "$location" "$comment" "$reason" "$GH_REPO" "$PR_NUMBER")
+            jq -nc --arg title "$title" --arg body "$issue_body" --argjson labels "$issue_labels" \
+              '{title: $title, body: $body, labels: $labels}' |
+              gh api --method POST "$base/issues" --input - >/dev/null
+            titles=$(jq -c --arg title "$title" '. + [$title]' <<<"$titles")
+          done < <(jq -c '.[]' <<<"$rows")
