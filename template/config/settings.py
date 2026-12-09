@@ -10,6 +10,11 @@ APP_NAME = app_settings.APP_NAME
 APP_TITLE = app_settings.APP_TITLE
 DEVELOPMENT = os.environ.get("DJANGO_DEVELOPMENT") == "1"
 
+if "WEBSITE_SITE_NAME" in os.environ:
+    raise ImproperlyConfigured("The dev stand-in cannot run on Azure App Service")
+if not DEVELOPMENT:
+    raise ImproperlyConfigured("The dev stand-in requires DJANGO_DEVELOPMENT=1")
+
 
 def setting(name, development_default):
     value = os.environ.get(name)
@@ -26,10 +31,13 @@ ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").sp
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "shared.access",
     APP_NAME,
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
@@ -53,6 +61,7 @@ DATABASES = {
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 globals().update(
     {name: value for name, value in vars(app_settings).items() if name.isupper()}

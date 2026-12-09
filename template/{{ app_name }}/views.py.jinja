@@ -1,6 +1,9 @@
 from django.conf import settings
 from django.shortcuts import render
 
+from shared.access.views import require_person
 
+
+@require_person
 def home(request):
     return render(request, "{{ app_name }}/home.html", {"app_title": settings.APP_TITLE})

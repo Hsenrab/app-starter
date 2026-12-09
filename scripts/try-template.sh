@@ -28,7 +28,7 @@ fi
 grep -q "Use lowercase letters and underscores only" "$tmp/invalid.log"
 echo "Invalid app_name rejected"
 
-for name in json pathlib email psycopg sqlparse; do
+for name in json pathlib email psycopg sqlparse access sessions; do
   if copier copy --defaults -d "app_name=$name" -d "app_title=Badge tracker" \
     -d "description=Track badges" "$tmp/template" "$tmp/invalid-$name" >"$tmp/invalid.log" 2>&1; then
     echo "Conflicting app_name $name was accepted" >&2
@@ -61,6 +61,10 @@ files=(
   config/urls.py
   config/app_settings.py
   shared/__init__.py
+  shared/access/models.py
+  shared/access/migrations/0001_initial.py
+  shared/access/templates/access/choose_person.html
+  tests/shared/test_access.py
   badges/apps.py
   badges/urls.py
   badges/views.py
