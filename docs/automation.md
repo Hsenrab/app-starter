@@ -3,9 +3,18 @@
 When a Task is closed as completed, the workflow looks at its parent Feature's
 sub-issues in order and starts the first open, unassigned Task without `hold`
 or `waiting-for-me`. It waits if Copilot already has three open issues in this
-repository. If no eligible task remains, it comments on the Feature once.
+repository. It only advances local Task and Feature issues. Runs are queued so
+each completed Task closure is processed. If no eligible task remains, it
+comments on the Feature once.
 The assignment uses `main` by default; set the repository variable
 `TASK_BASE_BRANCH` to use another base branch.
+
+When a Copilot-created pull request is renamed from `[WIP]`, the `finished-task`
+job marks a draft ready for review, requests a Copilot review, and waits up to
+20 minutes for it. If the review has comments and the pull request does not
+already have the `review-fixed` label, the job adds that label and asks Copilot
+to address the comments. The label prevents a follow-up review from reopening
+the task; remove it only when another review cycle should be requested.
 
 ## One-time setup and renewal
 

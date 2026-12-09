@@ -3,6 +3,8 @@ name: Start next task
 on:
   issues:
     types: [closed]
+  pull_request_target:
+    types: [edited]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -16,7 +18,9 @@ on:
 
 permissions: {}
 
-concurrency: next-task
+concurrency:
+  group: next-task
+  queue: max
 
 jobs:
   next-task:
@@ -34,3 +38,76 @@ jobs:
           token: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
           persist-credentials: false
       - run: bash .github/scripts/next-task.sh
+
+  finished-task:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'edited' &&
+      startsWith(github.event.pull_request.head.ref, 'copilot/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.changes.title.from, '[WIP]') &&
+      !startsWith(github.event.pull_request.title, '[WIP]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Mark ready, request review, and process review comments
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          pr="repos/$GH_REPO/pulls/$PR_NUMBER"
+          if [[ $(gh api "$pr" --jq .draft) == true ]]; then
+            gh pr ready "$PR_NUMBER" --repo "$GH_REPO"
+          fi
+
+          prior_reviews=$(gh api --paginate --slurp "$pr/reviews?per_page=100")
+          prior_review_ids=$(jq -c '
+            [.[][] | select(.user.login == "copilot-pull-request-reviewer[bot]") | .id]
+          ' <<<"$prior_reviews")
+          gh api --method POST "$pr/requested_reviewers" \
+            -f 'reviewers[]=copilot-pull-request-reviewer[bot]' >/dev/null
+
+          review_id=
+          for attempt in {1..40}; do
+            reviews=$(gh api --paginate --slurp "$pr/reviews?per_page=100")
+            review_id=$(jq -r --argjson prior "$prior_review_ids" '
+              [.[][] |
+                select(.user.login == "copilot-pull-request-reviewer[bot]" and
+                  (.id as $id | ($prior | index($id)) == null))] |
+              last | .id // empty
+            ' <<<"$reviews")
+            if [[ -n "$review_id" ]]; then
+              break
+            fi
+            if (( attempt < 40 )); then
+              sleep 30
+            fi
+          done
+          if [[ -z "$review_id" ]]; then
+            echo "Timed out waiting for the Copilot review."
+            exit 1
+          fi
+
+          labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100")
+          if jq -e 'any(.[][]; .name == "review-fixed")' <<<"$labels" >/dev/null; then
+            echo "The pull request already has the review-fixed label; stopping."
+            exit 0
+          fi
+
+          review_comments=$(gh api --paginate --slurp \
+            "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$review_id/comments?per_page=100")
+          if ! jq -e '[.[][]] | length > 0' <<<"$review_comments" >/dev/null; then
+            echo "The Copilot review has no comments; stopping."
+            exit 0
+          fi
+
+          gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" \
+            -f 'labels[]=review-fixed' >/dev/null
+          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            -f 'body=@copilot Please address the Copilot code review comments on this pull request.' >/dev/null

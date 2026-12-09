@@ -2,15 +2,16 @@
   "issue": {
     "state": "CLOSED",
     "stateReason": "COMPLETED",
-    "parent": {"number": 10, "issueType": {"name": "Feature"}}
+    "issueType": {"name": "Task"},
+    "parent": {"number": 10, "repository": {"nameWithOwner": "owner/repo"}, "issueType": {"name": "Feature"}}
   },
   "tasks": [
-    {"number": 21, "state": "CLOSED", "issueType": {"name": "Task"}, "assignees": {"totalCount": 0}},
-    {"number": 22, "state": "OPEN", "issueType": {"name": "Task"}, "assignees": {"totalCount": 1}},
-    {"number": 23, "state": "OPEN", "issueType": {"name": "Task"}, "assignees": {"totalCount": 0}},
-    {"number": 24, "state": "OPEN", "issueType": {"name": "Task"}, "assignees": {"totalCount": 0}},
-    {"number": 25, "state": "OPEN", "issueType": {"name": "Task"}, "assignees": {"totalCount": 0}},
-    {"number": 26, "state": "OPEN", "issueType": {"name": "Feature"}, "assignees": {"totalCount": 0}}
+    {"number": 21, "state": "CLOSED", "issueType": {"name": "Task"}, "repository": {"nameWithOwner": "owner/repo"}, "assignees": {"totalCount": 0}},
+    {"number": 22, "state": "OPEN", "issueType": {"name": "Task"}, "repository": {"nameWithOwner": "owner/repo"}, "assignees": {"totalCount": 1}},
+    {"number": 23, "state": "OPEN", "issueType": {"name": "Task"}, "repository": {"nameWithOwner": "owner/repo"}, "assignees": {"totalCount": 0}},
+    {"number": 24, "state": "OPEN", "issueType": {"name": "Task"}, "repository": {"nameWithOwner": "owner/repo"}, "assignees": {"totalCount": 0}},
+    {"number": 25, "state": "OPEN", "issueType": {"name": "Task"}, "repository": {"nameWithOwner": "owner/repo"}, "assignees": {"totalCount": 0}},
+    {"number": 26, "state": "OPEN", "issueType": {"name": "Feature"}, "repository": {"nameWithOwner": "owner/repo"}, "assignees": {"totalCount": 0}}
   ],
   "labels": {
     "23": [[{"name": "other"}], [{"name": "hold"}]],

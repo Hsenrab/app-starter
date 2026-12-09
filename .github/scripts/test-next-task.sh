@@ -24,14 +24,17 @@ gh() {
         data: {repository: {issue: (.issue |
           if $scenario == "no_parent" then .parent = null
           elif $scenario == "not_feature" then .parent.issueType.name = "Bug"
+          elif $scenario == "other_parent_repo" then .parent.repository.nameWithOwner = "other/repo"
+          elif $scenario == "not_task" then .issueType.name = "Bug"
           elif $scenario == "not_completed" then .stateReason = "NOT_PLANNED"
           else . end)}}
       }' "$FIXTURE" ;;
     *SubIssuesPage*)
       jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
         data: {repository: {issue: {subIssues: {
-          nodes: (if $scenario == "no_tasks" or $scenario == "already_commented" then .tasks[:2]
-                  elif $cursor == "" then .tasks[:4] else .tasks[4:] end),
+          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" then .tasks[:2]
+                   elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
+                  if $scenario == "remote_task" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
           pageInfo: {hasNextPage: ($cursor == "" and $scenario != "no_tasks" and $scenario != "already_commented"), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
@@ -103,5 +106,47 @@ contains "$tmp/output" 'Would comment on #25: Waiting: Copilot already has 3 tas
 for scenario in no_parent not_feature not_completed; do
   run "$scenario"
   no_changes
+done
+for scenario in other_parent_repo not_task; do
+  run "$scenario"
+  no_changes
+done
+run remote_task
+contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+
+workflow="$dir/../workflows/next-task.yml"
+for condition in \
+  "pull_request_target:" \
+  "types: [edited]" \
+  "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
+  "github.event.pull_request.head.repo.full_name == github.repository" \
+  "startsWith(github.event.changes.title.from, '[WIP]')" \
+  "!startsWith(github.event.pull_request.title, '[WIP]')"; do
+  grep -Fq "$condition" "$workflow" || { echo "Missing finished-task condition: $condition"; exit 1; }
+done
+finished_task_matches() {
+  jq -e '
+    .event == "pull_request_target" and
+    .action == "edited" and
+    (.head_branch | startswith("copilot/")) and
+    .head_repo == .repo and
+    (.old_title | startswith("[WIP]")) and
+    ((.new_title | startswith("[WIP]")) | not)
+  ' <<<"$1" >/dev/null
+}
+finished_task_event='{"event":"pull_request_target","action":"edited","head_branch":"copilot/42","head_repo":"owner/repo","repo":"owner/repo","old_title":"[WIP] task","new_title":"task"}'
+finished_task_matches "$finished_task_event" || { echo "Finished-task conditions rejected a matching event"; exit 1; }
+for mutation in \
+  '.event = "pull_request"' \
+  '.action = "opened"' \
+  '.head_branch = "feature/42"' \
+  '.head_repo = "fork/repo"' \
+  '.old_title = "task"' \
+  '.new_title = "[WIP] task"'; do
+  rejected_event=$(jq "$mutation" <<<"$finished_task_event")
+  if finished_task_matches "$rejected_event"; then
+    echo "Finished-task conditions accepted an event that should be rejected: $mutation"
+    exit 1
+  fi
 done
 echo "next-task fixture tests passed"

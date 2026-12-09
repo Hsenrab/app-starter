@@ -17,8 +17,8 @@ issue=$(gh api graphql -f query='
   query IssueParent($owner: String!, $repo: String!, $number: Int!) {
     repository(owner: $owner, name: $repo) {
       issue(number: $number) {
-        state stateReason
-        parent { number issueType { name } }
+        state stateReason issueType { name }
+        parent { number repository { nameWithOwner } issueType { name } }
       }
     }
   }' -f owner="$owner" -f repo="$repo" -F number="$ISSUE_NUMBER")
@@ -27,9 +27,18 @@ if [[ $(jq -r '.state + ":" + (.stateReason // "")' <<<"$issue") != CLOSED:COMPL
   echo "Issue #$ISSUE_NUMBER is not closed as completed; stopping."
   exit 0
 fi
+if [[ $(jq -r '.issueType.name // empty' <<<"$issue") != Task ]]; then
+  echo "Issue #$ISSUE_NUMBER is not a Task; stopping."
+  exit 0
+fi
 parent=$(jq -r '.parent.number // empty' <<<"$issue")
 if [[ -z "$parent" ]]; then
   echo "Issue #$ISSUE_NUMBER has no parent; stopping."
+  exit 0
+fi
+parent_repository=$(jq -r '.parent.repository.nameWithOwner // empty' <<<"$issue")
+if [[ "$parent_repository" != "$GH_REPO" ]]; then
+  echo "Parent #$parent belongs to $parent_repository, not $GH_REPO; stopping."
   exit 0
 fi
 if [[ $(jq -r '.parent.issueType.name // empty' <<<"$issue") != Feature ]]; then
@@ -48,7 +57,7 @@ while :; do
       repository(owner: $owner, name: $repo) {
         issue(number: $number) {
           subIssues(first: 100, after: $cursor) {
-            nodes { number state issueType { name } assignees(first: 1) { totalCount } }
+          nodes { number state issueType { name } repository { nameWithOwner } assignees(first: 1) { totalCount } }
             pageInfo { hasNextPage endCursor }
           }
         }
@@ -86,7 +95,7 @@ while :; do
       picked="$candidate"
       break
     fi
-  done < <(jq -r '.nodes[] | select(.state == "OPEN" and .issueType.name == "Task" and .assignees.totalCount == 0) | .number' <<<"$connection")
+  done < <(jq -r --arg repository "$GH_REPO" '.nodes[] | select(.state == "OPEN" and .issueType.name == "Task" and .repository.nameWithOwner == $repository and .assignees.totalCount == 0) | .number' <<<"$connection")
   [[ -z "$picked" ]] || break
   [[ $(jq -r '.pageInfo.hasNextPage' <<<"$connection") == true ]] || break
   cursor=$(jq -er '.pageInfo.endCursor // error("Missing sub-issue cursor")' <<<"$connection")
