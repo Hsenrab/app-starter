@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "shared.access",
+    "shared.example",
     APP_NAME,
 ]
 MIDDLEWARE = [

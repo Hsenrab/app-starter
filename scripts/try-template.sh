@@ -65,6 +65,11 @@ files=(
   shared/access/migrations/0001_initial.py
   shared/access/templates/access/choose_person.html
   tests/shared/test_access.py
+  shared/actions/__init__.py
+  shared/example/actions.py
+  shared/example/migrations/0001_initial.py
+  tests/shared/test_actions.py
+  tests/shared/test_example.py
   badges/apps.py
   badges/urls.py
   badges/views.py
