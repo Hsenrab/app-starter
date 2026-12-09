@@ -1,0 +1,315 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dir=$(cd "$(dirname "$0")" && pwd)
+export FIXTURE="$dir/fixtures/next-task.json"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export CALLS="$tmp/calls"
+export GH_TOKEN=placeholder GH_REPO=owner/repo ISSUE_NUMBER=21
+
+gh() {
+  local arg number='' cursor='' query='' endpoint=''
+  for arg in "$@"; do
+    case "$arg" in
+      query=*) query=$arg ;;
+      number=*) number=${arg#number=} ;;
+      cursor=*) cursor=${arg#cursor=} ;;
+      repos/*) endpoint=$arg ;;
+    esac
+  done
+  if [[ ${TEST_KIND:-} == finished ]]; then
+    case "$endpoint" in
+      'repos/owner/repo/pulls/42') echo false ;;
+      *'/requested_reviewers') echo request >>"$CALLS" ;;
+      *'/reviews?per_page=100')
+        if [[ -e "$tmp/review-requested" ]]; then
+          jq -n --arg scenario "$SCENARIO" '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}},
+            {"id":2,"user":{"login":"copilot-pull-request-reviewer[bot]"},
+             "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]'
+        else
+          touch "$tmp/review-requested"
+          echo '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}}]]'
+        fi ;;
+      *'/labels?per_page=100')
+        if [[ "$SCENARIO" == labeled ]]; then echo '[[{"name":"review-fixed"}]]'; else echo '[[]]'; fi ;;
+      *'/reviews/2/comments?per_page=100')
+        case "$SCENARIO" in
+          high) echo '[[{"severity":"High"}]]' ;;
+          medium) echo '[[{"severity":"Medium"}]]' ;;
+          missing) echo '[[{}]]' ;;
+          low) echo '[[{"severity":"Low"}]]' ;;
+          overview_low) echo '[[{"id":123}]]' ;;
+          mixed) echo '[[{"severity":"Low"},{"severity":"High"}]]' ;;
+          *) echo '[[]]' ;;
+        esac ;;
+      *'/labels') echo "label $*" >>"$CALLS" ;;
+      *'/comments') echo "comment $*" >>"$CALLS" ;;
+      *) echo "Unexpected finished-task call: $*" >&2; return 1 ;;
+    esac
+    return
+  fi
+  if [[ ${TEST_KIND:-} == followup ]]; then
+    case "$endpoint" in
+      'repos/owner/repo/issues?state=open&per_page=100')
+        echo '[[{"title":"Review follow-up: Existing"},{"title":"Review follow-up: PR only","pull_request":{}}]]' ;;
+      'repos/owner/repo/labels?per_page=100') echo '[[]]' ;;
+      'repos/owner/repo/labels'|'repos/owner/repo/issues')
+        printf '%s ' "$endpoint" >>"$CALLS"
+        cat >>"$CALLS"
+        echo >>"$CALLS"
+        echo '{}' ;;
+      *) echo "Unexpected follow-up call: $*" >&2; return 1 ;;
+    esac
+    return
+  fi
+  case "$query" in
+    *IssueParent*)
+      jq --arg scenario "$SCENARIO" '{
+        data: {repository: {issue: (.issue |
+          if $scenario == "no_parent" then .parent = null
+          elif $scenario == "not_feature" then .parent.issueType.name = "Bug"
+          elif $scenario == "other_parent_repo" then .parent.repository.nameWithOwner = "other/repo"
+          elif $scenario == "not_task" then .issueType.name = "Bug"
+          elif $scenario == "not_completed" then .stateReason = "NOT_PLANNED"
+          else . end)}}
+      }' "$FIXTURE" ;;
+    *SubIssuesPage*)
+      jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
+        data: {repository: {issue: {subIssues: {
+          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" then .tasks[:2]
+                   elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
+                  if $scenario == "remote_task" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
+          pageInfo: {hasNextPage: ($cursor == "" and $scenario != "no_tasks" and $scenario != "already_commented"), endCursor: "next"}
+        }}}}
+      }' "$FIXTURE" ;;
+    *LabelsPage*)
+      jq --arg number "$number" --arg cursor "$cursor" '{
+        data: {repository: {issue: {labels: {
+          nodes: .labels[$number][if $cursor == "" then 0 else 1 end],
+          pageInfo: {hasNextPage: ($cursor == "" and (.labels[$number] | length) > 1), endCursor: "next"}
+        }}}}
+      }' "$FIXTURE" ;;
+    *)
+      case "$endpoint" in
+        *'/assignees')
+          printf 'assign %s ' "$endpoint" >>"$CALLS"
+          cat >>"$CALLS" ;;
+        *'/comments?per_page=100')
+          jq --arg scenario "$SCENARIO" '[if $scenario == "already_commented" then [.reviewComment] else [] end]' "$FIXTURE" ;;
+        *'/comments')
+          printf 'comment %s %s\n' "$endpoint" "${*: -1}" >>"$CALLS" ;;
+        *'issues?state=open'*)
+          jq --arg scenario "$SCENARIO" '[if $scenario == "limit" then .assigned
+            else [{}, {}, {"pull_request": {}}] end]' "$FIXTURE" ;;
+        *) echo "Unexpected gh call: $*" >&2; return 1 ;;
+      esac ;;
+  esac
+}
+export -f gh
+
+run() {
+  export SCENARIO=$1 DRY_RUN=${2:-false} TASK_BASE_BRANCH=${3:-main}
+  : >"$CALLS"
+  bash "$dir/next-task.sh" >"$tmp/output"
+}
+contains() { grep -Fq -- "$2" "$1" || { echo "Missing '$2' in $1"; cat "$1"; exit 1; }; }
+no_changes() { [[ ! -s "$CALLS" ]] || { echo "Unexpected mutation:"; cat "$CALLS"; exit 1; }; }
+
+run next
+contains "$CALLS" 'assign repos/owner/repo/issues/25/assignees'
+contains "$CALLS" '"target_repo":"owner/repo"'
+contains "$CALLS" '"base_branch":"main"'
+contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Started automatically after #21 was completed.'
+[[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected writes:"; cat "$CALLS"; exit 1; }
+
+run next true feature-branch
+no_changes
+contains "$tmp/output" 'Would assign #25 to Copilot (base branch: feature-branch).'
+contains "$tmp/output" 'Would comment on #25: Started automatically after #21 was completed.'
+
+run next false feature-branch
+contains "$CALLS" '"base_branch":"feature-branch"'
+
+run no_tasks
+contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+run already_commented
+no_changes
+contains "$tmp/output" 'already has the review comment'
+
+run no_tasks true
+no_changes
+contains "$tmp/output" 'Would comment on #10: All tasks done; feature ready for review'
+
+run limit
+contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 3 tasks'
+[[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected writes:"; cat "$CALLS"; exit 1; }
+run limit true
+no_changes
+contains "$tmp/output" 'Would comment on #25: Waiting: Copilot already has 3 tasks'
+
+for scenario in no_parent not_feature not_completed; do
+  run "$scenario"
+  no_changes
+done
+for scenario in other_parent_repo not_task; do
+  run "$scenario"
+  no_changes
+done
+run remote_task
+contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+
+workflow="$dir/../workflows/next-task.yml"
+[[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
+if grep -q '^    permissions:' "$workflow"; then echo "Jobs must not override workflow permissions"; exit 1; fi
+if grep -q '^concurrency:' "$workflow"; then echo "Concurrency must not apply to the entire workflow"; exit 1; fi
+sed -n '/^  next-task:/,/^  finished-task:/p' "$workflow" >"$tmp/next-task-job.yml"
+for condition in \
+  "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||" \
+  "      (github.event_name == 'issues' && github.event.issue.state_reason == 'completed')" \
+  "    concurrency:" \
+  "      group: next-task" \
+  "      cancel-in-progress: false" \
+  "      queue: max"; do
+  grep -Fxq "$condition" "$tmp/next-task-job.yml" || { echo "Missing next-task condition: $condition"; exit 1; }
+done
+for condition in \
+  "pull_request_target:" \
+  "types: [edited, closed]" \
+  "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
+  "github.event.pull_request.head.repo.full_name == github.repository" \
+  "startsWith(github.event.changes.title.from, '[WIP]')" \
+  "!startsWith(github.event.pull_request.title, '[WIP]')"; do
+  grep -Fq "$condition" "$workflow" || { echo "Missing finished-task condition: $condition"; exit 1; }
+done
+finished_task_matches() {
+  jq -e '
+    .event == "pull_request_target" and
+    .action == "edited" and
+    (.head_branch | startswith("copilot/")) and
+    .head_repo == .repo and
+    (.old_title | startswith("[WIP]")) and
+    ((.new_title | startswith("[WIP]")) | not)
+  ' <<<"$1" >/dev/null
+}
+finished_task_event='{"event":"pull_request_target","action":"edited","head_branch":"copilot/42","head_repo":"owner/repo","repo":"owner/repo","old_title":"[WIP] task","new_title":"task"}'
+finished_task_matches "$finished_task_event" || { echo "Finished-task conditions rejected a matching event"; exit 1; }
+for mutation in \
+  '.event = "pull_request"' \
+  '.action = "opened"' \
+  '.head_branch = "feature/42"' \
+  '.head_repo = "fork/repo"' \
+  '.old_title = "task"' \
+  '.new_title = "[WIP] task"'; do
+  rejected_event=$(jq "$mutation" <<<"$finished_task_event")
+  if finished_task_matches "$rejected_event"; then
+    echo "Finished-task conditions accepted an event that should be rejected: $mutation"
+    exit 1
+  fi
+done
+
+extract_step() {
+  awk -v step="$1" '
+    $0 ~ "- name: " step { found = 1; next }
+    found && /^        run: \|$/ { in_run = 1; next }
+    in_run && /^          / { print substr($0, 11); next }
+    in_run && /^$/ { print ""; next }
+    in_run { exit }
+  ' "$workflow" >"$2"
+}
+extract_step "Mark ready, request review, and process review comments" "$tmp/finished.sh"
+extract_step "Create review follow-up issues" "$tmp/followup.sh"
+export tmp PR_NUMBER=42 TEST_KIND=finished
+for scenario in high medium missing mixed low overview_low empty labeled; do
+  export SCENARIO=$scenario
+  : >"$CALLS"
+  rm -f "$tmp/review-requested"
+  bash "$tmp/finished.sh" >"$tmp/output"
+  contains "$CALLS" request
+  if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed ]]; then
+    contains "$CALLS" 'labels[]=review-fixed'
+    contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
+  else
+    [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task writes:"; cat "$CALLS"; exit 1; }
+  fi
+done
+
+sed -n '/^  review-follow-ups:/,$p' "$workflow" >"$tmp/followup-job.yml"
+for condition in \
+  "github.event_name == 'pull_request_target'" \
+  "github.event.action == 'closed'" \
+  "github.event.pull_request.merged == true" \
+  "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
+  "github.event.pull_request.head.repo.full_name == github.repository"; do
+  grep -Fq "$condition" "$tmp/followup-job.yml" || { echo "Missing follow-up condition: $condition"; exit 1; }
+done
+if grep -Fq 'actions/checkout' "$tmp/followup-job.yml"; then echo "Follow-up job must not check out code"; exit 1; fi
+mkdir "$tmp/bin"
+cat >"$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+gh "$@"
+EOF
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH" TEST_KIND=followup GITHUB_EVENT_PATH="$tmp/event.json"
+body='### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| Low | a:1 | Skip | Style | no |
+| High | a:2 | Existing | Out of scope | yes |
+| High | a:3 | New \| high | Needs a decision | yes |
+| Medium | b:4 | PR only | Too big for the benefit | yes |
+| Medium | b:5 | Fourth | Out of scope | yes |
+### Other
+| High | x:1 | Outside | Out of scope | yes |'
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+contains "$CALLS" '"name":"from-review"'
+contains "$CALLS" '"name":"high"'
+contains "$CALLS" '"title":"Review follow-up: New | high"'
+contains "$CALLS" '"title":"Review follow-up: PR only"'
+contains "$CALLS" 'Severity: High\n\nFile and line: a:3\n\nComment: New | high\n\nReason: Needs a decision\n\nPull request: https://github.com/owner/repo/pull/42'
+contains "$CALLS" '"labels":["from-review","high"]'
+contains "$CALLS" '"labels":["from-review"]'
+[[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 2 ]] || { echo "Unexpected follow-up issues:"; cat "$CALLS"; exit 1; }
+if grep -Fq 'Review follow-up: Fourth' "$CALLS"; then echo "Exceeded follow-up limit"; exit 1; fi
+long_comment=$(printf '%0239d' 0)
+body="### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| Medium | a:1 | $long_comment | Deferred | yes |
+| Medium | a:2 | Later | Deferred | yes |"
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+jq -e --arg comment "$long_comment" '
+  .title == (("Review follow-up: " + $comment)[:256]) and
+  (.title | length) == 256 and
+  (.body | contains("Comment: " + $comment))
+' < <(sed -n 's|^repos/owner/repo/issues ||p' "$CALLS" | head -n 1) >/dev/null
+contains "$CALLS" '"title":"Review follow-up: Later"'
+body='### REVIEW COMMENTS NOT FIXED ###
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| HIGH | a:1 | Duplicate | Out of scope | YES |
+| Medium | a:2 | Duplicate | Out of scope | yes |
+End of table
+| High | a:3 | Outside | Out of scope | yes |'
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+[[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 1 ]] || { echo "Expected one deduplicated follow-up:"; cat "$CALLS"; exit 1; }
+contains "$CALLS" '"labels":["from-review","high"]'
+body='### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|--|---|---|---|---|
+| High | a:1 | Invalid table | Out of scope | yes |'
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
+jq -n '{pull_request:{body:"No follow-ups"}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
+echo "next-task fixture tests passed"

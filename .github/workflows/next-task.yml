@@ -1,0 +1,202 @@
+name: Start next task
+
+on:
+  issues:
+    types: [closed]
+  pull_request_target:
+    types: [edited, closed]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Completed task issue number
+        required: true
+        type: string
+      dry_run:
+        description: Log proposed changes without making them
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  next-task:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'issues' && github.event.issue.state_reason == 'completed')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: next-task
+      cancel-in-progress: false
+      queue: max
+    env:
+      GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.inputs.issue_number || github.event.issue.number }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      TASK_BASE_BRANCH: ${{ vars.TASK_BASE_BRANCH || 'main' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          token: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          persist-credentials: false
+      - run: bash .github/scripts/next-task.sh
+
+  finished-task:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'edited' &&
+      startsWith(github.event.pull_request.head.ref, 'copilot/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.changes.title.from, '[WIP]') &&
+      !startsWith(github.event.pull_request.title, '[WIP]')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Mark ready, request review, and process review comments
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          pr="repos/$GH_REPO/pulls/$PR_NUMBER"
+          if [[ $(gh api "$pr" --jq .draft) == true ]]; then
+            gh pr ready "$PR_NUMBER" --repo "$GH_REPO"
+          fi
+
+          prior_reviews=$(gh api --paginate --slurp "$pr/reviews?per_page=100")
+          prior_review_ids=$(jq -c '
+            [.[][] | select(.user.login == "copilot-pull-request-reviewer[bot]") | .id]
+          ' <<<"$prior_reviews")
+          gh api --method POST "$pr/requested_reviewers" \
+            -f 'reviewers[]=copilot-pull-request-reviewer[bot]' >/dev/null
+
+          review_id=
+          for attempt in {1..40}; do
+            reviews=$(gh api --paginate --slurp "$pr/reviews?per_page=100")
+            review_id=$(jq -r --argjson prior "$prior_review_ids" '
+              [.[][] |
+                select(.user.login == "copilot-pull-request-reviewer[bot]" and
+                  (.id as $id | ($prior | index($id)) == null))] |
+              last | .id // empty
+            ' <<<"$reviews")
+            if [[ -n "$review_id" ]]; then
+              break
+            fi
+            if (( attempt < 40 )); then
+              sleep 30
+            fi
+          done
+          if [[ -z "$review_id" ]]; then
+            echo "Timed out waiting for the Copilot review."
+            exit 1
+          fi
+
+          labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100")
+          if jq -e 'any(.[][]; .name == "review-fixed")' <<<"$labels" >/dev/null; then
+            echo "The pull request already has the review-fixed label; stopping."
+            exit 0
+          fi
+
+          review_comments=$(gh api --paginate --slurp \
+            "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$review_id/comments?per_page=100")
+          review_severities=$(jq -c --argjson id "$review_id" '
+            [.[][] | select(.id == $id) | .body // "" | split("\n")[] |
+              try capture("alt=\"(?<severity>High|Medium|Low) severity\"[^\\n]*discussion_r(?<id>[0-9]+)") catch empty] |
+            map({key: .id, value: .severity}) | from_entries
+          ' <<<"$reviews")
+          if ! jq -e --argjson severities "$review_severities" '
+            any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) as $severity |
+            $severity == "high" or $severity == "medium")' <<<"$review_comments" >/dev/null; then
+            echo "The Copilot review has no High or Medium comments; stopping."
+            exit 0
+          fi
+
+          gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" \
+            -f 'labels[]=review-fixed' >/dev/null
+          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            -f "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description." >/dev/null
+
+  review-follow-ups:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'copilot/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Create review follow-up issues
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          rows=$(jq -c '
+            def trim: gsub("^\\s+|\\s+$"; "");
+            def cells: trim | gsub("^\\|+|\\|+$"; "") |
+              split("(?<!\\\\)\\|"; "") | map(trim | gsub("\\\\\\|"; "|"));
+            (.pull_request.body // "" | split("\n")) as $lines |
+            ([$lines | to_entries[] |
+              select(.value | test("^#{1,6}\\s+Review comments not fixed\\s*#*\\s*$"; "i")) |
+              .key] | first) as $start |
+            if $start == null then []
+            else
+              $lines[$start + 1:] as $after |
+              ([$after | to_entries[] | select(.value | test("^#{1,6}\\s")) | .key] |
+                first // ($after | length)) as $end |
+              $after[:$end] as $section |
+              ([$section | to_entries[] |
+                select((.value | cells | map(ascii_downcase)) ==
+                  ["severity", "file and line", "comment (one line)", "reason", "follow-up"]) |
+                .key as $i |
+                select(($section[$i + 1] // "" | cells) as $separator |
+                  ($separator | length) == 5 and
+                  all($separator[]; test("^:?-{3,}:?$"))) |
+                $i] | first) as $header |
+              if $header == null then []
+              else
+                reduce $section[$header + 2:][] as $line
+                  ({rows: [], done: false};
+                    if .done then .
+                    elif ($line | contains("|") | not) then .done = true
+                    else ($line | cells) as $row |
+                      if ($row | length) == 5 and ($row[4] | ascii_downcase) == "yes" and $row[2] != ""
+                      then .rows += [$row] else . end
+                    end) | .rows[:3]
+              end
+            end
+          ' "$GITHUB_EVENT_PATH")
+          if [[ "$rows" == '[]' ]]; then exit 0; fi
+
+          base="repos/$GH_REPO"
+          issues=$(gh api --paginate --slurp "$base/issues?state=open&per_page=100")
+          titles=$(jq -c '[.[][] | select(has("pull_request") | not) | .title]' <<<"$issues")
+          labels=$(gh api --paginate --slurp "$base/labels?per_page=100" | jq -c '[.[][] | .name]')
+          while IFS= read -r row; do
+            severity=$(jq -r '.[0]' <<<"$row")
+            location=$(jq -r '.[1]' <<<"$row")
+            comment=$(jq -r '.[2]' <<<"$row")
+            reason=$(jq -r '.[3]' <<<"$row")
+            title=$(jq -nr --arg comment "$comment" '("Review follow-up: " + $comment)[:256]')
+            if jq -e --arg title "$title" 'index($title) != null' <<<"$titles" >/dev/null; then continue; fi
+            issue_labels='["from-review"]'
+            if [[ "${severity,,}" == high ]]; then issue_labels='["from-review","high"]'; fi
+            while IFS= read -r label; do
+              if ! jq -e --arg label "$label" 'index($label) != null' <<<"$labels" >/dev/null; then
+                jq -nc --arg name "$label" '{name: $name, color: "ededed"}' |
+                  gh api --method POST "$base/labels" --input - >/dev/null
+                labels=$(jq -c --arg label "$label" '. + [$label]' <<<"$labels")
+              fi
+            done < <(jq -r '.[]' <<<"$issue_labels")
+            issue_body=$(printf 'Severity: %s\n\nFile and line: %s\n\nComment: %s\n\nReason: %s\n\nPull request: https://github.com/%s/pull/%s' \
+              "$severity" "$location" "$comment" "$reason" "$GH_REPO" "$PR_NUMBER")
+            jq -nc --arg title "$title" --arg body "$issue_body" --argjson labels "$issue_labels" \
+              '{title: $title, body: $body, labels: $labels}' |
+              gh api --method POST "$base/issues" --input - >/dev/null
+            titles=$(jq -c --arg title "$title" '. + [$title]' <<<"$titles")
+          done < <(jq -c '.[]' <<<"$rows")
