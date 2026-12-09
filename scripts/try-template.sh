@@ -19,7 +19,7 @@ git -C "$tmp/template" add .
 git -C "$tmp/template" commit -qm "Initial template"
 git -C "$tmp/template" tag v0.1.0
 
-answers=(-d app_name=badges -d "app_title=Badge tracker" -d "description=Track badges")
+answers=(-d app_name=badges -d "app_title=Badges 😀 &" -d "description=Track badges")
 if copier copy --defaults -d app_name=Bad-Name -d "app_title=Badge tracker" \
   -d "description=Track badges" "$tmp/template" "$tmp/invalid" >"$tmp/invalid.log" 2>&1; then
   echo "Invalid app_name was accepted" >&2
@@ -27,6 +27,16 @@ if copier copy --defaults -d app_name=Bad-Name -d "app_title=Badge tracker" \
 fi
 grep -q "Use lowercase letters and underscores only" "$tmp/invalid.log"
 echo "Invalid app_name rejected"
+
+for name in json pathlib email psycopg sqlparse; do
+  if copier copy --defaults -d "app_name=$name" -d "app_title=Badge tracker" \
+    -d "description=Track badges" "$tmp/template" "$tmp/invalid-$name" >"$tmp/invalid.log" 2>&1; then
+    echo "Conflicting app_name $name was accepted" >&2
+    exit 1
+  fi
+  grep -q "Choose a name that does not conflict with the starter" "$tmp/invalid.log"
+done
+echo "Conflicting app names rejected"
 
 copier copy --defaults "${answers[@]}" "$tmp/template" "$tmp/app"
 files=(
@@ -40,6 +50,22 @@ files=(
   docs/decisions.md
   docs/shared/architecture.md
   docs/shared/decisions.md
+  .github/workflows/copilot-setup-steps.yml
+  .python-version
+  .node-version
+  .gitignore
+  requirements/shared.txt
+  requirements.txt
+  manage.py
+  config/settings.py
+  config/urls.py
+  config/app_settings.py
+  shared/__init__.py
+  badges/apps.py
+  badges/urls.py
+  badges/views.py
+  badges/templates/badges/home.html
+  tests/badges/test_home.py
 )
 for file in "${files[@]}"; do
   test -f "$tmp/app/$file"
@@ -47,6 +73,26 @@ done
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
+
+cp "$tmp/app/config/app_settings.py" "$tmp/app_settings.py"
+cat >> "$tmp/app/config/app_settings.py" <<'EOF'
+TIME_ZONE = "Europe/London"
+INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.staticfiles", APP_NAME]
+EOF
+(
+  cd "$tmp/app"
+  DJANGO_DEVELOPMENT=1 DJANGO_SETTINGS_MODULE=config.settings python -c \
+    'from django.conf import settings; assert settings.TIME_ZONE == "Europe/London"; assert "django.contrib.staticfiles" in settings.INSTALLED_APPS; assert settings.APP_NAME == "badges"'
+)
+mv "$tmp/app_settings.py" "$tmp/app/config/app_settings.py"
+
+(
+  cd "$tmp/app"
+  export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
+  ruff check .
+  ruff format --check .
+  pytest
+)
 
 owned=(
   README.md
@@ -60,6 +106,14 @@ for file in "${owned[@]}"; do
   printf '\nApp-owned change\n' >> "$tmp/app/$file"
   printf '\nTemplate change\n' >> "$tmp/template/template/$file.jinja"
 done
+for file in requirements.txt config/app_settings.py badges/views.py; do
+  printf '\n# App-owned change\n' >> "$tmp/app/$file"
+  source_file="${file/badges/\{\{ app_name \}\}}"
+  printf '\n# Template change\n' >> "$tmp/template/template/$source_file.jinja"
+  owned+=("$file")
+done
+rm "$tmp/app/tests/badges/test_home.py"
+owned+=(tests/badges/test_home.py)
 rm "$tmp/app/docs/design.md"
 mkdir "$tmp/expected"
 for file in "${owned[@]}"; do

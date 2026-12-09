@@ -1,0 +1,59 @@
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+from . import app_settings
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+APP_NAME = app_settings.APP_NAME
+APP_TITLE = app_settings.APP_TITLE
+DEVELOPMENT = os.environ.get("DJANGO_DEVELOPMENT") == "1"
+
+
+def setting(name, development_default):
+    value = os.environ.get(name)
+    if value:
+        return value
+    if DEVELOPMENT:
+        return development_default
+    raise ImproperlyConfigured(f"{name} must be set")
+
+
+SECRET_KEY = setting("DJANGO_SECRET_KEY", "local-development-only-not-a-secret")
+DEBUG = os.environ.get("DJANGO_DEBUG", "1" if DEVELOPMENT else "0") == "1"
+ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+
+INSTALLED_APPS = [
+    "django.contrib.contenttypes",
+    APP_NAME,
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+]
+ROOT_URLCONF = "config.urls"
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {},
+    }
+]
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": setting("POSTGRES_HOST", "127.0.0.1"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "NAME": setting("POSTGRES_DB", "postgres"),
+        "USER": setting("POSTGRES_USER", "postgres"),
+        "PASSWORD": setting("POSTGRES_PASSWORD", "postgres"),
+    }
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+globals().update(
+    {name: value for name, value in vars(app_settings).items() if name.isupper()}
+)
