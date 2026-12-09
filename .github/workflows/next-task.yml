@@ -200,7 +200,7 @@ jobs:
                     if "pull_request" not in issue}
           labels = {label["name"] for page in api(f"{base}/labels?per_page=100") for label in page}
           for severity, location, comment, reason, _ in rows:
-              title = f"Review follow-up: {comment}"
+              title = f"Review follow-up: {comment}"[:256]
               if title in titles:
                   continue
               issue_labels = ["from-review"]
@@ -211,6 +211,7 @@ jobs:
                       api(f"{base}/labels", {"name": label, "color": "ededed"})
                       labels.add(label)
               issue_body = (f"Severity: {severity}\n\nFile and line: {location}\n\n"
+                            f"Comment: {comment}\n\n"
                             f"Reason: {reason}\n\nPull request: https://github.com/{repo}/pull/{pr_number}")
               api(f"{base}/issues", {"title": title, "body": issue_body, "labels": issue_labels})
               titles.add(title)

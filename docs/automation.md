@@ -22,6 +22,8 @@ When a same-repository Copilot pull request is merged, the `review-follow-ups`
 job reads the `Review comments not fixed` table in its description. It considers
 at most the first three rows marked `yes` in the `Follow-up` column and creates
 an unassigned issue for each, unless an open issue already has the same title.
+Titles are limited to 256 characters; the full comment is included in the issue
+body.
 Each issue has the `from-review` label, and High-severity issues also have
 `high`; missing labels are created automatically. These issues are not added to
 the task chain. The expected table columns are `Severity`, `File and line`,

@@ -255,11 +255,26 @@ contains "$CALLS" '"name": "from-review"'
 contains "$CALLS" '"name": "high"'
 contains "$CALLS" '"title": "Review follow-up: New | high"'
 contains "$CALLS" '"title": "Review follow-up: PR only"'
-contains "$CALLS" 'Severity: High\n\nFile and line: a:3\n\nReason: Needs a decision\n\nPull request: https://github.com/owner/repo/pull/42'
+contains "$CALLS" 'Severity: High\n\nFile and line: a:3\n\nComment: New | high\n\nReason: Needs a decision\n\nPull request: https://github.com/owner/repo/pull/42'
 contains "$CALLS" '"labels": ["from-review", "high"]'
 contains "$CALLS" '"labels": ["from-review"]'
 [[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 2 ]] || { echo "Unexpected follow-up issues:"; cat "$CALLS"; exit 1; }
 if grep -Fq 'Review follow-up: Fourth' "$CALLS"; then echo "Exceeded follow-up limit"; exit 1; fi
+long_comment=$(printf '%0239d' 0)
+body="### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| Medium | a:1 | $long_comment | Deferred | yes |
+| Medium | a:2 | Later | Deferred | yes |"
+jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+jq -e --arg comment "$long_comment" '
+  .title == (("Review follow-up: " + $comment)[:256]) and
+  (.title | length) == 256 and
+  (.body | contains("Comment: " + $comment))
+' < <(sed -n 's|^repos/owner/repo/issues ||p' "$CALLS" | head -n 1) >/dev/null
+contains "$CALLS" '"title": "Review follow-up: Later"'
 jq -n '{pull_request:{body:"No follow-ups"}}' >"$GITHUB_EVENT_PATH"
 : >"$CALLS"
 bash "$tmp/followup.sh"
