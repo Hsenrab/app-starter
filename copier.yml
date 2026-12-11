@@ -47,7 +47,7 @@ app_name:
       'termios textwrap this threading time timeit tkinter token tokenize tomllib trace traceback '
       'tracemalloc tty turtle turtledemo types typing unicodedata unittest urllib uuid venv warnings '
       'wave weakref webbrowser winreg winsound wsgiref xml xmlrpc zipapp zipfile zipimport zlib zoneinfo '
-      'access sessions config shared tests docs requirements django asgiref sqlparse psycopg psycopg_binary typing_extensions '
+      'access example sessions config shared tests docs requirements django asgiref sqlparse psycopg psycopg_binary typing_extensions '
       'pytest _pytest pytest_django pluggy iniconfig packaging pygments ruff'
     ).split() %}
     {% if not (app_name | regex_search('^[a-z_]+\\Z')) %}Use lowercase letters and underscores only.{% elif app_name in ['and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'] %}Choose a name that is not a Python keyword.{% elif app_name in reserved %}Choose a name that does not conflict with the starter.{% endif %}

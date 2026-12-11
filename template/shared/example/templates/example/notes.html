@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Notes</title></head>
+<body>
+  <h1>Notes</h1>
+  <ul>
+    {% for note in notes %}<li>{{ note.text }}</li>{% endfor %}
+  </ul>
+  {% if can_add %}
+  <form method="post">
+    {% csrf_token %}
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <label for="note-text">Note</label>
+    <input id="note-text" name="text" maxlength="200" required>
+    <button type="submit">Add note</button>
+  </form>
+  {% else %}
+  <p>You can't add notes</p>
+  {% endif %}
+</body>
+</html>
