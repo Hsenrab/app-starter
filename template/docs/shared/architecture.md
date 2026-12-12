@@ -216,3 +216,6 @@ def propose_idea(actor, url: str, note: str = "") -> IdeaProposal:
 | Front end | No JavaScript build step. Node.js 22 is installed (dev container and Copilot setup steps) only so Copilot can run the Modern Web Guidance tool |
 | `check` | Format, lint, **all** tests |
 | `check-all` | `check` + every test labelled, missing database changes, shared-files check, stand-in guard, Bicep validation |
+
+Label each test with `@pytest.mark.area_<area>` (or `pytestmark` for a whole module).
+Add app area names to `<app>/areas.py`; shared areas are in `shared/areas.py`.

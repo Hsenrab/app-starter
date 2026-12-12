@@ -5,6 +5,8 @@ from shared.actions import ACTIONS, NotAllowed
 from shared.example.actions import add_note, list_notes
 from shared.example.models import Note
 
+pytestmark = pytest.mark.area_actions
+
 
 def person(email):
     return Person.objects.get(email=email)
