@@ -58,6 +58,8 @@ files=(
   requirements.txt
   ruff.toml
   scripts/check
+  scripts/check-shared-files
+  shared/starter-owned.txt
   conftest.py
   manage.py
   config/settings.py
@@ -87,6 +89,35 @@ done
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
+
+python - "$tmp/template/copier.yml" "$tmp/app" <<'PY'
+import fnmatch
+import sys
+from pathlib import Path
+
+import yaml
+from jinja2 import Environment
+
+config = yaml.safe_load(Path(sys.argv[1]).read_text())
+app = Path(sys.argv[2])
+starter = [
+    line for line in (app / "shared/starter-owned.txt").read_text().splitlines()
+    if line and not line.startswith("#")
+]
+app_owned = [
+    Environment().from_string(rule).render(_copier_operation="update", app_name="badges")
+    for rule in config["_exclude"] if "_copier_operation == 'update'" in rule
+]
+for path in app.rglob("*"):
+    if not path.is_file():
+        continue
+    name = path.relative_to(app).as_posix()
+    shared = any(fnmatch.fnmatchcase(name, pattern) for pattern in starter)
+    owned = any(name == pattern or name.startswith(pattern + "/") for pattern in app_owned)
+    if shared == owned:
+        sys.exit(f"Generated file must have exactly one owner: {name}")
+print("All generated files have exactly one owner")
+PY
 
 cp "$tmp/app/config/app_settings.py" "$tmp/app_settings.py"
 cat >> "$tmp/app/config/app_settings.py" <<'EOF'
@@ -140,6 +171,53 @@ git -C "$tmp/app" config user.name "Template test"
 git -C "$tmp/app" config user.email "template-test@example.invalid"
 git -C "$tmp/app" add .
 git -C "$tmp/app" commit -qm "App changes"
+
+(
+  cd "$tmp/app"
+  base="$(git rev-parse HEAD)"
+  git update-ref refs/remotes/origin/main "$base"
+  git switch -qc check-shared-test
+  printf '\nApp change\n' >> README.md
+  git add README.md
+  git commit -qm "Change app-owned file"
+  scripts/check-shared-files
+  printf '\n# Shared change\n' >> .gitattributes
+  printf '\n# Shared change\n' >> config/settings.py
+  git add .gitattributes config/settings.py
+  git commit -qm "Change starter-owned files"
+  if scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
+    echo "Starter-owned changes were accepted" >&2
+    exit 1
+  fi
+  grep -Fq '.gitattributes' "$tmp/shared-check.log"
+  grep -Fq 'config/settings.py' "$tmp/shared-check.log"
+  git mv config/settings.py config/renamed.py
+  git commit -qm "Rename starter-owned file"
+  if TEMPLATE_UPDATE=0 scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
+    echo "Renamed starter-owned file was accepted" >&2
+    exit 1
+  fi
+  grep -Fq 'config/settings.py' "$tmp/shared-check.log"
+  printf 'README.md\n' > shared/starter-owned.txt
+  git add shared/starter-owned.txt
+  git commit -qm "Change ownership list"
+  if scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
+    echo "Changed ownership list bypassed the check" >&2
+    exit 1
+  fi
+  grep -Fq 'shared/starter-owned.txt' "$tmp/shared-check.log"
+  grep -Fq 'config/settings.py' "$tmp/shared-check.log"
+  if scripts/check-shared-files missing-base >"$tmp/shared-check.log" 2>&1; then
+    echo "Missing base was accepted" >&2
+    exit 1
+  fi
+  TEMPLATE_UPDATE=1 scripts/check-shared-files "$base"
+  git switch -qc template-update/test
+  scripts/check-shared-files "$base"
+  git switch -q check-shared-test
+  git reset -q --hard "$base"
+)
+echo "Shared-files check and template-update exceptions passed"
 
 printf '\n# Template update\n' >> "$tmp/template/template/.gitattributes"
 git -C "$tmp/template" add .
