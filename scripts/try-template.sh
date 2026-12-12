@@ -56,6 +56,8 @@ files=(
   .gitignore
   requirements/shared.txt
   requirements.txt
+  ruff.toml
+  scripts/check
   manage.py
   config/settings.py
   config/urls.py
@@ -98,9 +100,7 @@ mv "$tmp/app_settings.py" "$tmp/app/config/app_settings.py"
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
-  ruff check .
-  ruff format --check .
-  pytest
+  scripts/check
 )
 
 owned=(
