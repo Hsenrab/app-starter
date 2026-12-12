@@ -24,6 +24,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'issues' && github.event.issue.state_reason == 'completed')
     runs-on: ubuntu-latest
+    environment: task-chain
     concurrency:
       group: next-task
       cancel-in-progress: false
@@ -50,6 +51,7 @@ jobs:
       startsWith(github.event.changes.title.from, '[WIP]') &&
       !startsWith(github.event.pull_request.title, '[WIP]')
     runs-on: ubuntu-latest
+    environment: task-chain
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -126,6 +128,7 @@ jobs:
       startsWith(github.event.pull_request.head.ref, 'copilot/') &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    environment: task-chain
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       GH_REPO: ${{ github.repository }}
