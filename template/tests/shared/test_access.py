@@ -6,6 +6,8 @@ import pytest
 
 from shared.access.models import Person
 
+pytestmark = pytest.mark.area_access
+
 
 @pytest.mark.django_db
 def test_choose_and_switch_people(client):

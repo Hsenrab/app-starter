@@ -1,5 +1,7 @@
 import pytest
 
+pytestmark = pytest.mark.area_example
+
 
 @pytest.mark.django_db
 def test_owner_can_add_notes(client):

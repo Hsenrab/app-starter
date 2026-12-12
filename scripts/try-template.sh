@@ -58,6 +58,7 @@ files=(
   requirements.txt
   ruff.toml
   scripts/check
+  conftest.py
   manage.py
   config/settings.py
   config/urls.py
@@ -68,11 +69,13 @@ files=(
   shared/access/templates/access/choose_person.html
   tests/shared/test_access.py
   shared/actions/__init__.py
+  shared/areas.py
   shared/example/actions.py
   shared/example/migrations/0001_initial.py
   tests/shared/test_actions.py
   tests/shared/test_example.py
   badges/apps.py
+  badges/areas.py
   badges/urls.py
   badges/views.py
   badges/templates/badges/home.html
@@ -101,6 +104,7 @@ mv "$tmp/app_settings.py" "$tmp/app/config/app_settings.py"
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
   scripts/check
+  pytest --collect-only --require-area -q
 )
 
 owned=(
@@ -115,7 +119,7 @@ for file in "${owned[@]}"; do
   printf '\nApp-owned change\n' >> "$tmp/app/$file"
   printf '\nTemplate change\n' >> "$tmp/template/template/$file.jinja"
 done
-for file in requirements.txt config/app_settings.py badges/views.py; do
+for file in requirements.txt config/app_settings.py badges/views.py badges/areas.py; do
   printf '\n# App-owned change\n' >> "$tmp/app/$file"
   source_file="${file/badges/\{\{ app_name \}\}}"
   printf '\n# Template change\n' >> "$tmp/template/template/$source_file.jinja"
