@@ -38,6 +38,20 @@ for name in json pathlib email psycopg sqlparse access example sessions; do
 done
 echo "Conflicting app names rejected"
 
+for colour in '#ffffff' '#777777' '#ff0000'; do
+  if copier copy --defaults "${answers[@]}" -d "accent_colour=$colour" \
+    "$tmp/template" "$tmp/invalid-colour" >"$tmp/invalid.log" 2>&1; then
+    echo "Low-contrast accent colour $colour was accepted" >&2
+    exit 1
+  fi
+  grep -q "at least 4.5:1 contrast against white" "$tmp/invalid.log"
+done
+for colour in '#767676' '#2c7a4b' '#6A4C9C'; do
+  copier copy --defaults "${answers[@]}" -d "accent_colour=$colour" \
+    "$tmp/template" "$tmp/valid-${colour:1}" >"$tmp/valid.log" 2>&1
+done
+echo "Accent colour contrast checked"
+
 copier copy --defaults "${answers[@]}" "$tmp/template" "$tmp/app"
 files=(
   .copier-answers.yml

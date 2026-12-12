@@ -63,6 +63,17 @@ description:
 
 accent_colour:
   type: str
-  help: Accent colour in hex
+  help: Accent colour in hex (at least 4.5:1 contrast against white)
   default: "#1f3c74"
-  validator: "{% if not (accent_colour | regex_search('^#[0-9a-fA-F]{6}\\Z')) %}Enter a hex colour such as #1f3c74.{% endif %}"
+  validator: >-
+    {% if not (accent_colour | regex_search('^#[0-9a-fA-F]{6}\\Z')) %}
+    Enter a hex colour such as #1f3c74.
+    {% else %}
+    {% set luminance = namespace(value=0.0) %}
+    {% for offset, weight in [(1, 0.2126), (3, 0.7152), (5, 0.0722)] %}
+    {% set channel = (accent_colour[offset:offset + 2] | int(0, 16)) / 255 %}
+    {% set linear = channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4 %}
+    {% set luminance.value = luminance.value + weight * linear %}
+    {% endfor %}
+    {% if 1.05 / (luminance.value + 0.05) < 4.5 %}Choose a colour with at least 4.5:1 contrast against white.{% endif %}
+    {% endif %}
