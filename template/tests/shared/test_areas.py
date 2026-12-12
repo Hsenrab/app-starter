@@ -1,10 +1,12 @@
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from config.app_settings import APP_NAME
+from shared import areas
 
 pytestmark = pytest.mark.area_checks
 
@@ -30,14 +32,30 @@ def collect(test_file, *options):
     )
 
 
-def test_unknown_marker_fails(tmp_path):
+def test_unknown_marker_fails(tmp_path, pytestconfig):
+    marker = "area_unknown"
+    while marker in pytestconfig.test_areas:
+        marker += "_"
     test_file = tmp_path / "test_unknown.py"
-    test_file.write_text(
-        "import pytest\n@pytest.mark.area_unknown\ndef test_it(): pass\n"
-    )
+    test_file.write_text(f"import pytest\n@pytest.mark.{marker}\ndef test_it(): pass\n")
     result = collect(test_file)
     assert result.returncode != 0
-    assert "area_unknown" in result.stdout + result.stderr
+    assert marker in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("missing", [f"{APP_NAME}.areas", "some_dependency"])
+def test_missing_registry_fallback(monkeypatch, missing):
+    def missing_module(name):
+        raise ModuleNotFoundError(name=missing)
+
+    monkeypatch.setattr(areas, "import_module", missing_module)
+    config = Mock()
+    if missing != f"{APP_NAME}.areas":
+        with pytest.raises(ModuleNotFoundError):
+            areas.pytest_configure(config)
+    else:
+        areas.pytest_configure(config)
+        assert f"area_{APP_NAME}" in config.test_areas
 
 
 def test_require_area_lists_unlabelled_tests(tmp_path):

@@ -219,3 +219,4 @@ def propose_idea(actor, url: str, note: str = "") -> IdeaProposal:
 
 Label each test with `@pytest.mark.area_<area>` (or `pytestmark` for a whole module).
 Add app area names to `<app>/areas.py`; shared areas are in `shared/areas.py`.
+Older apps without `<app>/areas.py` use the app name as their area until they add the registry.

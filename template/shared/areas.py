@@ -12,7 +12,13 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
-    app_areas = import_module(f"{APP_NAME}.areas").AREAS
+    registry = f"{APP_NAME}.areas"
+    try:
+        app_areas = import_module(registry).AREAS
+    except ModuleNotFoundError as exc:
+        if exc.name != registry:
+            raise
+        app_areas = (APP_NAME,)
     config.test_areas = tuple(f"area_{area}" for area in (*AREAS, *app_areas))
     for marker in config.test_areas:
         config.addinivalue_line("markers", f"{marker}: test area")
