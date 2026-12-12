@@ -23,6 +23,7 @@ def test_choose_and_switch_people(client):
     response = client.get("/dev/people/")
     assert b"Owner" in response.content
     assert b"View only" in response.content
+    assert b"/static/shared/style.css" in response.content
 
     for person in people:
         assert client.post("/dev/people/", {"email": person.email}).url == "/"
@@ -41,7 +42,8 @@ def test_no_access_for_unknown_or_inactive_person(client):
     session.save()
     response = client.get("/")
     assert response.status_code == 403
-    assert response.content == b"No access"
+    assert b"No access" in response.content
+    assert b"/static/shared/style.css" in response.content
 
     person = Person.objects.get(email="owner@example.invalid")
     client.post("/dev/people/", {"email": person.email})

@@ -10,6 +10,7 @@ def test_owner_can_add_notes(client):
     response = client.get("/example/")
     assert b"first note" in response.content
     assert b"Add note" in response.content
+    assert b"/static/shared/style.css" in response.content
     assert b'<label for="note-text">Note</label>' in response.content
 
 

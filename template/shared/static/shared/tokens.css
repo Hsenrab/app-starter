@@ -9,9 +9,6 @@
   --bg: #f8f6f2; --surface: #ffffff; --border: #e4ded5; --text: #24211d; --muted: #6a635a;
   /* status */
   --ok: #2e7d32; --warn: #9a5b00; --danger: #c0392b;
-  /* the app's accent (a Copier question in the real starter) */
-  --accent: #1f3c74;
-
   --line: 1px;
   --focus-width: 3px;
   --leading: 1.5;
