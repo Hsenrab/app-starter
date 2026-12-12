@@ -3,6 +3,8 @@ import json
 import pytest
 from django.utils.html import escape
 
+pytestmark = pytest.mark.area_{{ app_name }}
+
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("email", ["owner@example.invalid", "viewer@example.invalid"])
