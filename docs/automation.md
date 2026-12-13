@@ -28,6 +28,10 @@ pull request comment. If merging fails or no required checks are reported, the
 job comments instead of failing. Enable **Allow auto-merge** and require the
 `check` job on `main` for this to work. A failed check or changed head needs a
 new review run; the job does not leave auto-merge enabled.
+After checks finish, the job refreshes the latest completed Copilot review and
+its comments and reapplies the High gate. A new review job for the same pull
+request cancels the older job, so overlapping runs cannot use an earlier review
+to bypass the newer run.
 
 Before deploying this change, disable auto-merge on task pull requests that
 already have it enabled. The job also disables any existing auto-merge before

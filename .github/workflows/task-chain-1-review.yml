@@ -17,6 +17,9 @@ jobs:
       startsWith(github.event.changes.title.from, '[WIP]') &&
       !startsWith(github.event.pull_request.title, '[WIP]')
     runs-on: ubuntu-latest
+    concurrency:
+      group: finished-task-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     environment: task-chain
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
@@ -66,13 +69,16 @@ jobs:
           fi
 
           labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100")
-          review_comments=$(gh api --paginate --slurp \
-            "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$review_id/comments?per_page=100")
-          review_severities=$(jq -c --argjson id "$review_id" '
-            [.[][] | select(.id == $id) | .body // "" | split("\n")[] |
-              try capture("alt=\"(?<severity>High|Medium|Low) severity\"[^\\n]*discussion_r(?<id>[0-9]+)") catch empty] |
-            map({key: .id, value: .severity}) | from_entries
-          ' <<<"$reviews")
+          load_review_comments() {
+            review_comments=$(gh api --paginate --slurp \
+              "$pr/reviews/$review_id/comments?per_page=100")
+            review_severities=$(jq -c --argjson id "$review_id" '
+              [.[][] | select(.id == $id) | .body // "" | split("\n")[] |
+                try capture("alt=\"(?<severity>High|Medium|Low) severity\"[^\\n]*discussion_r(?<id>[0-9]+)") catch empty] |
+              map({key: .id, value: .severity}) | from_entries
+            ' <<<"$reviews")
+          }
+          load_review_comments
           if ! jq -e 'any(.[][]; .name == "review-fixed")' <<<"$labels" >/dev/null &&
             jq -e --argjson severities "$review_severities" '
             any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) as $severity |
@@ -84,13 +90,16 @@ jobs:
             exit 0
           fi
 
-          if jq -e --argjson severities "$review_severities" '
-            any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) == "high")
-          ' <<<"$review_comments" >/dev/null; then
-            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-              -f "body=Left for Hannah: a High review comment is still open." >/dev/null
-            exit 0
-          fi
+          stop_on_high_review() {
+            if jq -e --argjson severities "$review_severities" '
+              any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) == "high")
+            ' <<<"$review_comments" >/dev/null; then
+              gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+                -f "body=Left for Hannah: a High review comment is still open." >/dev/null
+              exit 0
+            fi
+          }
+          stop_on_high_review
           if jq -e 'any(.[][]; .name == "hold")' <<<"$labels" >/dev/null; then
             echo "The pull request has the hold label; stopping."
             exit 0
@@ -113,6 +122,13 @@ jobs:
             echo "The pull request has the hold label; stopping."
             exit 0
           fi
+          reviews=$(gh api --paginate --slurp "$pr/reviews?per_page=100")
+          review_id=$(jq -er '
+            [.[][] | select(.user.login == "copilot-pull-request-reviewer[bot]" and
+              .state != "PENDING")] | max_by(.id) | .id
+          ' <<<"$reviews")
+          load_review_comments
+          stop_on_high_review
           if ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
               -f "body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head." >/dev/null

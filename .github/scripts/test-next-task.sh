@@ -26,6 +26,7 @@ gh() {
     if [[ $1 == pr && $2 == checks ]]; then
       echo "checks $*" >>"$CALLS"
       if [[ " $* " == *' --watch '* ]]; then
+        touch "$tmp/checks-finished"
         [[ "$SCENARIO" != failed_checks ]]
         return
       fi
@@ -52,7 +53,13 @@ gh() {
           jq -n --arg scenario "$SCENARIO" '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}},
             {"id":2,"user":{"login":"copilot-pull-request-reviewer[bot]"},
              "commit_id": (if $scenario == "missing_commit" then null else "0123456789012345678901234567890123456789" end),
-             "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]'
+             "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]' |
+            jq --arg scenario "$SCENARIO" --argjson finished "$(test -e "$tmp/checks-finished" && echo true || echo false)" '
+              if $finished and ($scenario | startswith("newer_")) then
+                .[0] += [{"id":3,"user":{"login":"copilot-pull-request-reviewer[bot]"},
+                  "commit_id":"0123456789012345678901234567890123456789",
+                  "body": (if $scenario == "newer_overview_high" then "<img alt=\"High severity\"> [finding](https://github.com/o/r/pull/42#discussion_r456)" else "" end)}]
+              else . end'
         else
           touch "$tmp/review-requested"
           echo '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}}]]'
@@ -73,6 +80,14 @@ gh() {
           overview_low) echo '[[{"id":123}]]' ;;
           mixed) echo '[[{"severity":"Low"},{"severity":"High"}]]' ;;
           *) echo '[[]]' ;;
+        esac ;;
+      *'/reviews/3/comments?per_page=100')
+        case "$SCENARIO" in
+          newer_high) echo '[[{"severity":"High"}]]' ;;
+          newer_overview_high) echo '[[{"id":456}]]' ;;
+          newer_clean) echo '[[]]' ;;
+          newer_comments_error) return 1 ;;
+          *) echo "Unexpected newer review: $SCENARIO" >&2; return 1 ;;
         esac ;;
       *'/labels') echo "label $*" >>"$CALLS" ;;
       *'/comments') echo "comment $*" >>"$CALLS" ;;
@@ -233,6 +248,12 @@ for condition in \
   "!startsWith(github.event.pull_request.title, '[WIP]')"; do
   grep -Fq "$condition" "$review_workflow" || { echo "Missing finished-task condition: $condition"; exit 1; }
 done
+for condition in \
+  '    concurrency:' \
+  '      group: finished-task-${{ github.repository }}-${{ github.event.pull_request.number }}' \
+  '      cancel-in-progress: true'; do
+  grep -Fxq "$condition" "$review_workflow" || { echo "Missing review concurrency: $condition"; exit 1; }
+done
 finished_task_matches() {
   jq -e '
     .event == "pull_request_target" and
@@ -271,10 +292,17 @@ extract_step() {
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
-for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge; do
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
-  rm -f "$tmp/review-requested"
+  rm -f "$tmp/review-requested" "$tmp/checks-finished"
+  if [[ "$scenario" == newer_comments_error ]]; then
+    if bash "$tmp/finished.sh" >"$tmp/output"; then
+      echo "Review comments failure was accepted"; exit 1
+    fi
+    if grep -q '^merge ' "$CALLS"; then echo "Merged without refreshed review comments"; exit 1; fi
+    continue
+  fi
   bash "$tmp/finished.sh" >"$tmp/output"
   contains "$CALLS" request
   if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed ]]; then
@@ -284,6 +312,10 @@ for scenario in high medium missing mixed low overview_low empty final_high fina
   elif [[ "$scenario" == final_high ]]; then
     contains "$CALLS" 'body=Left for Hannah: a High review comment is still open.'
     [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == newer_high || "$scenario" == newer_overview_high ]]; then
+    contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --watch'
+    contains "$CALLS" 'body=Left for Hannah: a High review comment is still open.'
+    if grep -q '^merge ' "$CALLS"; then echo "Merged despite a newer High review"; exit 1; fi
   elif [[ "$scenario" == hold || "$scenario" == final_hold ]]; then
     [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
   elif [[ "$scenario" == no_checks || "$scenario" == failed_checks || "$scenario" == merge_failed || "$scenario" == auto_merge_disabled || "$scenario" == setting_error || "$scenario" == missing_commit || "$scenario" == stale_review ]]; then
