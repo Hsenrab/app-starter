@@ -3,6 +3,7 @@
 .devcontainer/*
 .gitattributes
 .github/instructions/*
+.github/skills/*
 .github/workflows/*
 .gitignore
 .node-version
@@ -17,6 +18,7 @@ pytest.ini
 requirements/shared.txt
 ruff.toml
 scripts/check
+scripts/check-all
 scripts/check-shared-files
 shared/*
 tests/shared/*
