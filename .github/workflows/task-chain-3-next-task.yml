@@ -40,4 +40,3 @@ jobs:
           token: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
           persist-credentials: false
       - run: bash .github/scripts/next-task.sh
-

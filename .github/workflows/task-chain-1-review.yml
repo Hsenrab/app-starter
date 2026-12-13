@@ -85,4 +85,3 @@ jobs:
             -f 'labels[]=review-fixed' >/dev/null
           gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
             -f "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description." >/dev/null
-
