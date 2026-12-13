@@ -32,6 +32,7 @@ ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").sp
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    "django.contrib.staticfiles",
     "shared.access",
     "shared.example",
     APP_NAME,
@@ -46,7 +47,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "shared" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {},
     }
@@ -63,6 +64,8 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+STATIC_URL = "/static/"
+STATICFILES_DIRS = [BASE_DIR / "shared" / "static"]
 
 globals().update(
     {name: value for name, value in vars(app_settings).items() if name.isupper()}
