@@ -25,9 +25,11 @@ has no High comments and the pull request has no `hold` label. The merge only
 succeeds if the head still matches the reviewed commit; a later push cannot
 inherit permission to merge. A remaining High comment is left for Hannah in a
 pull request comment. If merging fails or no required checks are reported, the
-job comments instead of failing. Enable **Allow auto-merge** and require the
-`check` job on `main` for this to work. A failed check or changed head needs a
-new review run; the job does not leave auto-merge enabled.
+job comments instead of failing. Require the `check` job on `main` for this to
+work. The job does not use GitHub's auto-merge; **Allow auto-merge** is only the
+on/off switch for the job's own merge. After a failed check or a new push, start
+a new review run by adding `[WIP] ` to the start of the pull request title and
+saving, then removing it and saving again.
 After checks finish, the job refreshes the latest completed Copilot review and
 its comments and reapplies the High gate. A new review job for the same pull
 request cancels the older job, so overlapping runs cannot use an earlier review
