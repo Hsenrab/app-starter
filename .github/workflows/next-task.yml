@@ -3,8 +3,10 @@ name: Start next task
 on:
   issues:
     types: [closed]
+  push:
+    branches: [main]
   pull_request_target:
-    types: [edited, closed]
+    types: [edited]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -121,29 +123,35 @@ jobs:
             -f "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description." >/dev/null
 
   review-follow-ups:
-    if: >-
-      github.event_name == 'pull_request_target' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true &&
-      startsWith(github.event.pull_request.head.ref, 'copilot/') &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: task-chain
     env:
       GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Create review follow-up issues
         shell: bash
         run: |
           set -euo pipefail
 
+          pulls=$(gh api --paginate --slurp "repos/$GH_REPO/commits/$GITHUB_SHA/pulls?per_page=100")
+          pull=$(jq -c --arg repo "$GH_REPO" --arg sha "$GITHUB_SHA" '
+            [.[][] | select(.merged_at != null and .merge_commit_sha == $sha and
+              .base.ref == "main" and ((.head.ref // "") | startswith("copilot/")) and
+              .head.repo.full_name == $repo)] | first // empty
+          ' <<<"$pulls")
+          if [[ -z "$pull" ]]; then
+            echo "No matching merged Copilot pull request for this push."
+            exit 0
+          fi
+          PR_NUMBER=$(jq -r '.number' <<<"$pull")
+
           rows=$(jq -c '
             def trim: gsub("^\\s+|\\s+$"; "");
             def cells: trim | gsub("^\\|+|\\|+$"; "") |
               split("(?<!\\\\)\\|"; "") | map(trim | gsub("\\\\\\|"; "|"));
-            (.pull_request.body // "" | split("\n")) as $lines |
+            (.body // "" | split("\n")) as $lines |
             ([$lines | to_entries[] |
               select(.value | test("^#{1,6}\\s+Review comments not fixed\\s*#*\\s*$"; "i")) |
               .key] | first) as $start |
@@ -173,7 +181,7 @@ jobs:
                     end) | .rows[:3]
               end
             end
-          ' "$GITHUB_EVENT_PATH")
+          ' <<<"$pull")
           if [[ "$rows" == '[]' ]]; then exit 0; fi
 
           base="repos/$GH_REPO"

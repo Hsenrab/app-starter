@@ -19,8 +19,9 @@ severity is treated as Medium; Low-only reviews do not trigger a fix round.
 The label prevents a follow-up review from reopening the task; remove it only
 when another review cycle should be requested.
 
-When a same-repository Copilot pull request is merged, the `review-follow-ups`
-job reads the `Review comments not fixed` table in its description. It considers
+On a push to `main`, the `review-follow-ups` job finds the pull request merged
+by that commit. For a same-repository Copilot pull request, it reads the
+`Review comments not fixed` table in its description. It considers
 at most the first three rows marked `yes` in the `Follow-up` column and creates
 an unassigned issue for each, unless an open issue already has the same title.
 Titles are limited to 256 characters; the full comment is included in the issue
