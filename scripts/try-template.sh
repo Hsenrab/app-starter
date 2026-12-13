@@ -64,6 +64,7 @@ files=(
   docs/decisions.md
   docs/shared/architecture.md
   docs/shared/decisions.md
+  .github/workflows/check.yml
   .github/workflows/copilot-setup-steps.yml
   .python-version
   .node-version
@@ -117,6 +118,21 @@ from jinja2 import Environment
 
 config = yaml.safe_load(Path(sys.argv[1]).read_text())
 app = Path(sys.argv[2])
+workflow = yaml.load((app / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
+assert set(workflow["jobs"]) == {"check"}
+assert set(workflow["on"]["pull_request"]["types"]) == {
+    "opened", "synchronize", "reopened", "edited", "labeled", "unlabeled",
+}
+assert workflow["on"]["push"]["branches"] == ["main"]
+job = workflow["jobs"]["check"]
+assert "template-update" in job["env"]["TEMPLATE_UPDATE"]
+assert job["steps"][0]["with"]["fetch-depth"] == "0"
+checks = {step["run"]: step["if"] for step in job["steps"] if step.get("run", "").startswith("scripts/check")}
+assert checks == {
+    "scripts/check": "github.event_name == 'pull_request' && github.base_ref != 'main'",
+    "scripts/check-all": "github.event_name == 'push' || github.base_ref == 'main'",
+}
+print("Generated workflow check routing verified")
 starter = [
     line for line in (app / "shared/starter-owned.txt").read_text().splitlines()
     if line and not line.startswith("#")
