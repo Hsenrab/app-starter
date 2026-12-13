@@ -58,6 +58,7 @@ files=(
   requirements.txt
   ruff.toml
   scripts/check
+  scripts/check-all
   scripts/check-shared-files
   shared/starter-owned.txt
   conftest.py
@@ -131,11 +132,17 @@ EOF
 )
 mv "$tmp/app_settings.py" "$tmp/app/config/app_settings.py"
 
+git -C "$tmp/app" init -q
+git -C "$tmp/app" config user.name "Template test"
+git -C "$tmp/app" config user.email "template-test@example.invalid"
+git -C "$tmp/app" add .
+git -C "$tmp/app" commit -qm "Initial app"
+git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
+
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
-  scripts/check
-  pytest --collect-only --require-area -q
+  scripts/check-all
 )
 
 owned=(
@@ -166,9 +173,6 @@ for file in "${owned[@]}"; do
     cp "$tmp/app/$file" "$tmp/expected/$file"
   fi
 done
-git -C "$tmp/app" init -q
-git -C "$tmp/app" config user.name "Template test"
-git -C "$tmp/app" config user.email "template-test@example.invalid"
 git -C "$tmp/app" add .
 git -C "$tmp/app" commit -qm "App changes"
 
