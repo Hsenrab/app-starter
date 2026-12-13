@@ -1,0 +1,22 @@
+# Bash path patterns for files owned by the starter
+.copier-answers.yml
+.devcontainer/*
+.gitattributes
+.github/instructions/*
+.github/workflows/*
+.gitignore
+.node-version
+.python-version
+config/__init__.py
+config/settings.py
+config/urls.py
+conftest.py
+docs/shared/*
+manage.py
+pytest.ini
+requirements/shared.txt
+ruff.toml
+scripts/check
+scripts/check-shared-files
+shared/*
+tests/shared/*
