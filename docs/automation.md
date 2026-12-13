@@ -49,7 +49,7 @@ to trigger the chain again.
 
 ## Test before enabling
 
-In Actions → Start next task → Run workflow, select the `main` branch (manual
+In Actions → Task chain 3: start next task → Run workflow, select the `main` branch (manual
 runs on other branches skip the next-task job), enter the number of a task
 already closed as completed with a Feature parent, and leave **dry_run**
 checked. Inspect the run log for the proposed

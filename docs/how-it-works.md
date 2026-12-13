@@ -2,6 +2,12 @@
 
 ## HOW-01 Task chain
 
-On a push to `main`, the task chain creates review follow-up issues from the
-description of the same-repository Copilot pull request merged by that commit.
-Other pushes do not create follow-up issues. See [task-chain automation](automation.md).
+1. When a same-repository Copilot pull request's title is edited to remove
+   `[WIP]`, the task chain reviews the finished work.
+2. On a push to `main`, it creates review follow-up issues from the description
+   of the same-repository Copilot pull request merged by that commit. Other
+   pushes do not create follow-up issues.
+3. When an issue is closed as completed, or the workflow is manually dispatched
+   on `main`, it selects the next task to start.
+
+See [task-chain automation](automation.md).

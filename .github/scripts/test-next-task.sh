@@ -160,11 +160,30 @@ done
 run remote_task
 contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
 
-workflow="$dir/../workflows/next-task.yml"
-[[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
-if grep -q '^    permissions:' "$workflow"; then echo "Jobs must not override workflow permissions"; exit 1; fi
-if grep -q '^concurrency:' "$workflow"; then echo "Concurrency must not apply to the entire workflow"; exit 1; fi
-sed -n '/^  next-task:/,/^  finished-task:/p' "$workflow" >"$tmp/next-task-job.yml"
+review_workflow="$dir/../workflows/task-chain-1-review.yml"
+followup_workflow="$dir/../workflows/task-chain-2-follow-ups.yml"
+next_workflow="$dir/../workflows/task-chain-3-next-task.yml"
+for workflow in "$review_workflow" "$followup_workflow" "$next_workflow"; do
+  [[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
+  if grep -q '^    permissions:' "$workflow"; then echo "Jobs must not override workflow permissions"; exit 1; fi
+  if grep -q '^concurrency:' "$workflow"; then echo "Concurrency must not apply to the entire workflow"; exit 1; fi
+  [[ $(grep -c '^  [a-z-]*:$' < <(sed -n '/^jobs:/,$p' "$workflow")) == 1 ]] || { echo "Expected one job in $workflow"; exit 1; }
+done
+[[ ! -e "$dir/../workflows/next-task.yml" ]] || { echo "Old workflow still exists"; exit 1; }
+grep -Fxq "name: 'Task chain 1: review finished work'" "$review_workflow"
+grep -Fxq "name: 'Task chain 2: create review follow-ups'" "$followup_workflow"
+grep -Fxq "name: 'Task chain 3: start next task'" "$next_workflow"
+grep -Fq 'github.event.pull_request.number' <(grep '^run-name:' "$review_workflow")
+grep -Fq 'github.sha' <(grep '^run-name:' "$followup_workflow")
+grep -Fq 'github.event.inputs.issue_number || github.event.issue.number' <(grep '^run-name:' "$next_workflow")
+diff -u <(printf '  pull_request_target:\n    types: [edited]\n') <(sed -n '/^on:/,/^permissions:/p' "$review_workflow" | sed '1d;$d;/^$/d')
+diff -u <(printf '  push:\n    branches: [main]\n') <(sed -n '/^on:/,/^permissions:/p' "$followup_workflow" | sed '1d;$d;/^$/d')
+grep -A1 '^  issues:$' "$next_workflow" | grep -Fxq '    types: [closed]'
+grep -q '^  workflow_dispatch:$' "$next_workflow"
+grep -q '^      issue_number:$' "$next_workflow"
+grep -q '^      dry_run:$' "$next_workflow"
+[[ $(grep -c '^  [a-z_]*:$' < <(sed -n '/^on:/,/^permissions:/p' "$next_workflow")) == 2 ]] || { echo "Unexpected next-task trigger"; exit 1; }
+sed -n '/^  next-task:/,$p' "$next_workflow" >"$tmp/next-task-job.yml"
 for condition in \
   "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||" \
   "      (github.event_name == 'issues' && github.event.issue.state_reason == 'completed')" \
@@ -181,7 +200,7 @@ for condition in \
   "github.event.pull_request.head.repo.full_name == github.repository" \
   "startsWith(github.event.changes.title.from, '[WIP]')" \
   "!startsWith(github.event.pull_request.title, '[WIP]')"; do
-  grep -Fq "$condition" "$workflow" || { echo "Missing finished-task condition: $condition"; exit 1; }
+  grep -Fq "$condition" "$review_workflow" || { echo "Missing finished-task condition: $condition"; exit 1; }
 done
 finished_task_matches() {
   jq -e '
@@ -210,16 +229,16 @@ for mutation in \
 done
 
 extract_step() {
-  awk -v step="$1" '
+  awk -v step="$2" '
     $0 ~ "- name: " step { found = 1; next }
     found && /^        run: \|$/ { in_run = 1; next }
     in_run && /^          / { print substr($0, 11); next }
     in_run && /^$/ { print ""; next }
     in_run { exit }
-  ' "$workflow" >"$2"
+  ' "$1" >"$3"
 }
-extract_step "Mark ready, request review, and process review comments" "$tmp/finished.sh"
-extract_step "Create review follow-up issues" "$tmp/followup.sh"
+extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
+extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
 for scenario in high medium missing mixed low overview_low empty labeled; do
   export SCENARIO=$scenario
@@ -235,12 +254,12 @@ for scenario in high medium missing mixed low overview_low empty labeled; do
   fi
 done
 
-sed -n '/^  review-follow-ups:/,$p' "$workflow" >"$tmp/followup-job.yml"
+sed -n '/^  review-follow-ups:/,$p' "$followup_workflow" >"$tmp/followup-job.yml"
 for condition in \
   "github.event_name == 'push' && github.ref == 'refs/heads/main'"; do
   grep -Fq "$condition" "$tmp/followup-job.yml" || { echo "Missing follow-up condition: $condition"; exit 1; }
 done
-grep -A1 '^  push:$' "$workflow" | grep -Fxq '    branches: [main]' || { echo "Missing main push trigger"; exit 1; }
+grep -A1 '^  push:$' "$followup_workflow" | grep -Fxq '    branches: [main]' || { echo "Missing main push trigger"; exit 1; }
 if grep -Fq 'actions/checkout' "$tmp/followup-job.yml"; then echo "Follow-up job must not check out code"; exit 1; fi
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'EOF'
