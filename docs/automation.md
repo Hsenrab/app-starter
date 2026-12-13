@@ -56,6 +56,7 @@ the task chain. The expected table columns are `Severity`, `File and line`,
    repositories, with a 90-day expiry. Grant repository permissions: Metadata
    read-only; Actions, Contents, Issues, and Pull requests read and write.
    Include this repository in the selected repositories to run its workflow.
+   Fine-grained tokens cannot read check results, so the workflow uses its built-in token for checks.
 2. Create an environment named `task-chain`, limited to the `main` branch, with
    no required reviewers or wait timer. Add the token as the environment secret
    `COPILOT_ASSIGN_TOKEN`.
