@@ -28,7 +28,7 @@ fi
 grep -q "Use lowercase letters and underscores only" "$tmp/invalid.log"
 echo "Invalid app_name rejected"
 
-for name in json pathlib email psycopg sqlparse access example sessions; do
+for name in json pathlib email psycopg sqlparse access example sessions staticfiles; do
   if copier copy --defaults -d "app_name=$name" -d "app_title=Badge tracker" \
     -d "description=Track badges" "$tmp/template" "$tmp/invalid-$name" >"$tmp/invalid.log" 2>&1; then
     echo "Conflicting app_name $name was accepted" >&2
@@ -141,6 +141,8 @@ for file in requirements.txt config/app_settings.py badges/views.py badges/areas
 done
 rm "$tmp/app/tests/badges/test_home.py"
 owned+=(tests/badges/test_home.py)
+rm "$tmp/app/badges/static/app.css"
+owned+=(badges/static/app.css)
 rm "$tmp/app/docs/design.md"
 mkdir "$tmp/expected"
 for file in "${owned[@]}"; do
@@ -170,6 +172,7 @@ for file in "${owned[@]}"; do
 done
 grep -q '^# Template update$' "$tmp/app/.gitattributes"
 grep -q '_commit: v0.2.0' "$tmp/app/.copier-answers.yml"
+grep -q -- '--accent: #1f3c74;' "$tmp/app/shared/static/shared/tokens.css"
 conflicts="$(git -C "$tmp/app" diff --name-only --diff-filter=U)"
 if [[ -n "$conflicts" ]]; then
   printf 'Unresolved conflicts:\n%s\n' "$conflicts" >&2
