@@ -104,7 +104,16 @@ jobs:
             [[ $(gh api "repos/$GH_REPO" --jq .allow_auto_merge) != true ]] ||
             [[ -z "$review_commit" ]] ||
             ! gh pr checks "$PR_NUMBER" --repo "$GH_REPO" --required --watch ||
-            ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
+            ! labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100"); then
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f "body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head." >/dev/null
+            exit 0
+          fi
+          if jq -e 'any(.[][]; .name == "hold")' <<<"$labels" >/dev/null; then
+            echo "The pull request has the hold label; stopping."
+            exit 0
+          fi
+          if ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
               -f "body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head." >/dev/null
           fi
