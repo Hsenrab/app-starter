@@ -47,9 +47,15 @@ the task chain. The expected table columns are `Severity`, `File and line`,
    repositories, with a 90-day expiry. Grant repository permissions: Metadata
    read-only; Actions, Contents, Issues, and Pull requests read and write.
    Include this repository in the selected repositories to run its workflow.
-2. In this repository's Settings → Secrets and variables → Actions, create the
-   repository secret `COPILOT_ASSIGN_TOKEN` containing the token.
-3. Before expiry, create a replacement token with the same repository access
+2. Create an environment named `task-chain`, limited to the `main` branch, with
+   no required reviewers or wait timer. Add the token as the environment secret
+   `COPILOT_ASSIGN_TOKEN`.
+3. In Settings → Actions → Policies, allow `pull_request_target` for
+   `.github/workflows/task-chain-1-review.yml`; public repositories need this
+   policy.
+4. In Settings → Copilot → Cloud agent, turn off **Require approval for
+   workflow runs**.
+5. Before expiry, create a replacement token with the same repository access
    and permissions, update the secret, and revoke the old token.
 
 To keep a task from being started, add the `hold` label to it. Remove the label
