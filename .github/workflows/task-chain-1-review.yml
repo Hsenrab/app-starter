@@ -93,8 +93,13 @@ jobs:
           fi
 
           checks=$(gh pr checks "$PR_NUMBER" --repo "$GH_REPO" --required --json name 2>/dev/null) || true
+          review_commit=$(jq -r --argjson id "$review_id" '
+            .[][] | select(.id == $id) | .commit_id // empty
+          ' <<<"$reviews")
           if ! jq -e 'type == "array" and length > 0' <<<"$checks" >/dev/null 2>&1 ||
-            ! gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge; then
+            [[ $(gh api "repos/$GH_REPO" --jq .allow_auto_merge) != true ]] ||
+            [[ -z "$review_commit" ]] ||
+            ! gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge --match-head-commit "$review_commit"; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
               -f "body=Could not turn on auto-merge; check the repository setting and required checks." >/dev/null
           fi

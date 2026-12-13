@@ -27,16 +27,20 @@ gh() {
     fi
     if [[ $1 == pr && $2 == merge ]]; then
       echo "merge $*" >>"$CALLS"
-      [[ "$SCENARIO" != merge_failed ]]
+      [[ "$SCENARIO" != merge_failed && "$SCENARIO" != stale_review ]]
       return
     fi
     case "$endpoint" in
+      'repos/owner/repo')
+        if [[ "$SCENARIO" == setting_error ]]; then return 1; fi
+        if [[ "$SCENARIO" == auto_merge_disabled ]]; then echo false; else echo true; fi ;;
       'repos/owner/repo/pulls/42') echo false ;;
       *'/requested_reviewers') echo request >>"$CALLS" ;;
       *'/reviews?per_page=100')
         if [[ -e "$tmp/review-requested" ]]; then
           jq -n --arg scenario "$SCENARIO" '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}},
             {"id":2,"user":{"login":"copilot-pull-request-reviewer[bot]"},
+             "commit_id": (if $scenario == "missing_commit" then null else "0123456789012345678901234567890123456789" end),
              "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]'
         else
           touch "$tmp/review-requested"
@@ -256,7 +260,7 @@ extract_step() {
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
-for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks no_checks merge_failed; do
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review; do
   export SCENARIO=$scenario
   : >"$CALLS"
   rm -f "$tmp/review-requested"
@@ -271,14 +275,17 @@ for scenario in high medium missing mixed low overview_low empty final_high fina
     [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
   elif [[ "$scenario" == hold || "$scenario" == final_hold ]]; then
     [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
-  elif [[ "$scenario" == no_checks || "$scenario" == merge_failed ]]; then
+  elif [[ "$scenario" == no_checks || "$scenario" == merge_failed || "$scenario" == auto_merge_disabled || "$scenario" == setting_error || "$scenario" == missing_commit || "$scenario" == stale_review ]]; then
     contains "$CALLS" 'body=Could not turn on auto-merge; check the repository setting and required checks.'
-    if [[ "$scenario" == no_checks ]] && grep -q '^merge ' "$CALLS"; then
-      echo "Merged without required checks"; exit 1
+    if [[ "$scenario" == no_checks || "$scenario" == auto_merge_disabled || "$scenario" == setting_error || "$scenario" == missing_commit ]] && grep -q '^merge ' "$CALLS"; then
+      echo "Merged without a required safeguard"; exit 1
+    fi
+    if [[ "$scenario" == stale_review ]]; then
+      contains "$CALLS" 'merge pr merge 42 --repo owner/repo --auto --merge --match-head-commit 0123456789012345678901234567890123456789'
     fi
   else
     contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --json name'
-    contains "$CALLS" 'merge pr merge 42 --repo owner/repo --auto --merge'
+    contains "$CALLS" 'merge pr merge 42 --repo owner/repo --auto --merge --match-head-commit 0123456789012345678901234567890123456789'
     [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
   fi
 done
