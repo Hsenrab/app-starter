@@ -29,6 +29,10 @@ jobs:
           set -euo pipefail
 
           pr="repos/$GH_REPO/pulls/$PR_NUMBER"
+          auto_merge=$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [[ "$auto_merge" == true ]]; then
+            gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --disable-auto
+          fi
           if [[ $(gh api "$pr" --jq .draft) == true ]]; then
             gh pr ready "$PR_NUMBER" --repo "$GH_REPO"
           fi
@@ -99,7 +103,8 @@ jobs:
           if ! jq -e 'type == "array" and length > 0' <<<"$checks" >/dev/null 2>&1 ||
             [[ $(gh api "repos/$GH_REPO" --jq .allow_auto_merge) != true ]] ||
             [[ -z "$review_commit" ]] ||
-            ! gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge --match-head-commit "$review_commit"; then
+            ! gh pr checks "$PR_NUMBER" --repo "$GH_REPO" --required --watch ||
+            ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-              -f "body=Could not turn on auto-merge; check the repository setting and required checks." >/dev/null
+              -f "body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head." >/dev/null
           fi

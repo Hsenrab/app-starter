@@ -20,13 +20,18 @@ The label prevents a follow-up review from reopening the task; remove it only
 when another review cycle should be requested.
 
 After a review requiring no fix round, or the review after a fix round, the job
-enables auto-merge with a merge commit if the latest review has no High comments
-and the pull request has no `hold` label. A remaining High comment is left for
-Hannah in a pull request comment. If auto-merge cannot be enabled, or no
-required checks are reported, the job comments instead of failing. Enable
-**Allow auto-merge** and require the `check` job on `main` for this to work.
-The merge attempt requires that setting to be enabled and the pull request head
-to still match the reviewed commit.
+waits for required checks and merges with a merge commit if the latest review
+has no High comments and the pull request has no `hold` label. The merge only
+succeeds if the head still matches the reviewed commit; a later push cannot
+inherit permission to merge. A remaining High comment is left for Hannah in a
+pull request comment. If merging fails or no required checks are reported, the
+job comments instead of failing. Enable **Allow auto-merge** and require the
+`check` job on `main` for this to work. A failed check or changed head needs a
+new review run; the job does not leave auto-merge enabled.
+
+Before deploying this change, disable auto-merge on task pull requests that
+already have it enabled. The job also disables any existing auto-merge before
+requesting a review.
 
 On a push to `main`, the `review-follow-ups` job finds the pull request merged
 by that commit. For a same-repository Copilot pull request, it reads the
