@@ -120,6 +120,9 @@ config = yaml.safe_load(Path(sys.argv[1]).read_text())
 app = Path(sys.argv[2])
 workflow = yaml.load((app / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
 assert set(workflow["jobs"]) == {"check"}
+assert set(workflow["on"]["pull_request"]["types"]) == {
+    "opened", "synchronize", "reopened", "edited", "labeled", "unlabeled",
+}
 assert workflow["on"]["push"]["branches"] == ["main"]
 job = workflow["jobs"]["check"]
 assert "template-update" in job["env"]["TEMPLATE_UPDATE"]
