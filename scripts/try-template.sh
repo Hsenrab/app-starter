@@ -79,6 +79,7 @@ files=(
   tests/shared/test_example.py
   badges/apps.py
   badges/areas.py
+  badges/migrations/__init__.py
   badges/urls.py
   badges/views.py
   badges/templates/badges/home.html
@@ -144,6 +145,46 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
   scripts/check-all
 )
+
+(
+  cd "$tmp/app"
+  export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
+  printf 'def test_unlabelled():\n    assert True\n' > tests/badges/test_unlabelled.py
+  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+    echo "Unlabelled test was accepted" >&2
+    exit 1
+  fi
+  grep -q 'Tests without an area label:' "$tmp/check-all.log"
+  rm tests/badges/test_unlabelled.py
+
+  cat > badges/models.py <<'EOF'
+from django.db import models
+
+
+class PendingModel(models.Model):
+    name = models.CharField(max_length=100)
+EOF
+  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+    echo "Model change without a migration was accepted" >&2
+    exit 1
+  fi
+  grep -q 'Create model PendingModel' "$tmp/check-all.log"
+  grep -q 'Migration check failed' "$tmp/check-all.log"
+  rm badges/models.py
+
+  git switch -qc check-all-test
+  printf '\n# Shared change\n' >> .gitattributes
+  git add .gitattributes
+  git commit -qm "Change starter-owned file"
+  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+    echo "Starter-owned change was accepted by check-all" >&2
+    exit 1
+  fi
+  grep -q 'Starter-owned file changed: .gitattributes' "$tmp/check-all.log"
+  grep -q 'Shared-files check failed' "$tmp/check-all.log"
+  git reset -q --hard origin/main
+)
+echo "check-all rejected an unlabelled test, missing migration, and shared-file change"
 
 owned=(
   README.md
