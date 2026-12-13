@@ -153,7 +153,9 @@ jobs:
           ' <<<"$reviews")
           load_review_comments
           stop_on_high_review
-          if ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
+          if ! allow_auto_merge=$(gh api "repos/$GH_REPO" --jq .allow_auto_merge) ||
+            [[ "$allow_auto_merge" != true ]] ||
+            ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
               -f "body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head." >/dev/null
           fi
