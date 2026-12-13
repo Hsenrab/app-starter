@@ -103,6 +103,7 @@ for file in "${files[@]}"; do
   test -f "$tmp/app/$file"
 done
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
+grep -Fq 'Always finish with the finish-a-task skill (`.github/skills/finish-a-task/SKILL.md`). The pull request description must use its task-note headings exactly, including "Review comments not fixed", even when that section is empty.' "$tmp/app/.github/instructions/shared.instructions.md"
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
 
