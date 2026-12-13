@@ -19,6 +19,17 @@ gh() {
     esac
   done
   if [[ ${TEST_KIND:-} == finished ]]; then
+    if [[ $1 == pr && $2 == checks ]]; then
+      echo "checks $*" >>"$CALLS"
+      if [[ "$SCENARIO" == no_checks ]]; then echo '[]'; else echo '[{"name":"check"}]'; fi
+      if [[ "$SCENARIO" == pending_checks ]]; then return 8; fi
+      return
+    fi
+    if [[ $1 == pr && $2 == merge ]]; then
+      echo "merge $*" >>"$CALLS"
+      [[ "$SCENARIO" != merge_failed ]]
+      return
+    fi
     case "$endpoint" in
       'repos/owner/repo/pulls/42') echo false ;;
       *'/requested_reviewers') echo request >>"$CALLS" ;;
@@ -32,11 +43,16 @@ gh() {
           echo '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}}]]'
         fi ;;
       *'/labels?per_page=100')
-        if [[ "$SCENARIO" == labeled ]]; then echo '[[{"name":"review-fixed"}]]'; else echo '[[]]'; fi ;;
+        case "$SCENARIO" in
+          final_hold) echo '[[{"name":"review-fixed"},{"name":"hold"}]]' ;;
+          final_*) echo '[[{"name":"review-fixed"}]]' ;;
+          hold) echo '[[{"name":"hold"}]]' ;;
+          *) echo '[[]]' ;;
+        esac ;;
       *'/reviews/2/comments?per_page=100')
         case "$SCENARIO" in
-          high) echo '[[{"severity":"High"}]]' ;;
-          medium) echo '[[{"severity":"Medium"}]]' ;;
+          high|final_high) echo '[[{"severity":"High"}]]' ;;
+          medium|final_medium) echo '[[{"severity":"Medium"}]]' ;;
           missing) echo '[[{}]]' ;;
           low) echo '[[{"severity":"Low"}]]' ;;
           overview_low) echo '[[{"id":123}]]' ;;
@@ -240,7 +256,7 @@ extract_step() {
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
-for scenario in high medium missing mixed low overview_low empty labeled; do
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks no_checks merge_failed; do
   export SCENARIO=$scenario
   : >"$CALLS"
   rm -f "$tmp/review-requested"
@@ -249,8 +265,21 @@ for scenario in high medium missing mixed low overview_low empty labeled; do
   if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed ]]; then
     contains "$CALLS" 'labels[]=review-fixed'
     contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
+    [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == final_high ]]; then
+    contains "$CALLS" 'body=Left for Hannah: a High review comment is still open.'
+    [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == hold || "$scenario" == final_hold ]]; then
+    [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == no_checks || "$scenario" == merge_failed ]]; then
+    contains "$CALLS" 'body=Could not turn on auto-merge; check the repository setting and required checks.'
+    if [[ "$scenario" == no_checks ]] && grep -q '^merge ' "$CALLS"; then
+      echo "Merged without required checks"; exit 1
+    fi
   else
-    [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task writes:"; cat "$CALLS"; exit 1; }
+    contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --json name'
+    contains "$CALLS" 'merge pr merge 42 --repo owner/repo --auto --merge'
+    [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
   fi
 done
 

@@ -19,6 +19,13 @@ severity is treated as Medium; Low-only reviews do not trigger a fix round.
 The label prevents a follow-up review from reopening the task; remove it only
 when another review cycle should be requested.
 
+After a review requiring no fix round, or the review after a fix round, the job
+enables auto-merge with a merge commit if the latest review has no High comments
+and the pull request has no `hold` label. A remaining High comment is left for
+Hannah in a pull request comment. If auto-merge cannot be enabled, or no
+required checks are reported, the job comments instead of failing. Enable
+**Allow auto-merge** and require the `check` job on `main` for this to work.
+
 On a push to `main`, the `review-follow-ups` job finds the pull request merged
 by that commit. For a same-repository Copilot pull request, it reads the
 `Review comments not fixed` table in its description. It considers

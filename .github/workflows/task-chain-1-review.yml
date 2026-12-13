@@ -62,11 +62,6 @@ jobs:
           fi
 
           labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100")
-          if jq -e 'any(.[][]; .name == "review-fixed")' <<<"$labels" >/dev/null; then
-            echo "The pull request already has the review-fixed label; stopping."
-            exit 0
-          fi
-
           review_comments=$(gh api --paginate --slurp \
             "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$review_id/comments?per_page=100")
           review_severities=$(jq -c --argjson id "$review_id" '
@@ -74,14 +69,32 @@ jobs:
               try capture("alt=\"(?<severity>High|Medium|Low) severity\"[^\\n]*discussion_r(?<id>[0-9]+)") catch empty] |
             map({key: .id, value: .severity}) | from_entries
           ' <<<"$reviews")
-          if ! jq -e --argjson severities "$review_severities" '
+          if ! jq -e 'any(.[][]; .name == "review-fixed")' <<<"$labels" >/dev/null &&
+            jq -e --argjson severities "$review_severities" '
             any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) as $severity |
             $severity == "high" or $severity == "medium")' <<<"$review_comments" >/dev/null; then
-            echo "The Copilot review has no High or Medium comments; stopping."
+            gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" \
+              -f 'labels[]=review-fixed' >/dev/null
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description." >/dev/null
             exit 0
           fi
 
-          gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" \
-            -f 'labels[]=review-fixed' >/dev/null
-          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            -f "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description." >/dev/null
+          if jq -e --argjson severities "$review_severities" '
+            any(.[][]; ((.severity // $severities[(.id | tostring)] // "Medium") | ascii_downcase) == "high")
+          ' <<<"$review_comments" >/dev/null; then
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f "body=Left for Hannah: a High review comment is still open." >/dev/null
+            exit 0
+          fi
+          if jq -e 'any(.[][]; .name == "hold")' <<<"$labels" >/dev/null; then
+            echo "The pull request has the hold label; stopping."
+            exit 0
+          fi
+
+          checks=$(gh pr checks "$PR_NUMBER" --repo "$GH_REPO" --required --json name 2>/dev/null) || true
+          if ! jq -e 'type == "array" and length > 0' <<<"$checks" >/dev/null 2>&1 ||
+            ! gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge; then
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f "body=Could not turn on auto-merge; check the repository setting and required checks." >/dev/null
+          fi
