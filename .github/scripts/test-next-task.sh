@@ -51,6 +51,7 @@ gh() {
   fi
   if [[ ${TEST_KIND:-} == followup ]]; then
     case "$endpoint" in
+      'repos/owner/repo/commits/abc123/pulls?per_page=100') cat "$PULLS" ;;
       'repos/owner/repo/issues?state=open&per_page=100')
         echo '[[{"title":"Review follow-up: Existing"},{"title":"Review follow-up: PR only","pull_request":{}}]]' ;;
       'repos/owner/repo/labels?per_page=100') echo '[[]]' ;;
@@ -175,7 +176,7 @@ for condition in \
 done
 for condition in \
   "pull_request_target:" \
-  "types: [edited, closed]" \
+  "types: [edited]" \
   "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
   "github.event.pull_request.head.repo.full_name == github.repository" \
   "startsWith(github.event.changes.title.from, '[WIP]')" \
@@ -236,13 +237,10 @@ done
 
 sed -n '/^  review-follow-ups:/,$p' "$workflow" >"$tmp/followup-job.yml"
 for condition in \
-  "github.event_name == 'pull_request_target'" \
-  "github.event.action == 'closed'" \
-  "github.event.pull_request.merged == true" \
-  "startsWith(github.event.pull_request.head.ref, 'copilot/')" \
-  "github.event.pull_request.head.repo.full_name == github.repository"; do
+  "github.event_name == 'push' && github.ref == 'refs/heads/main'"; do
   grep -Fq "$condition" "$tmp/followup-job.yml" || { echo "Missing follow-up condition: $condition"; exit 1; }
 done
+grep -A1 '^  push:$' "$workflow" | grep -Fxq '    branches: [main]' || { echo "Missing main push trigger"; exit 1; }
 if grep -Fq 'actions/checkout' "$tmp/followup-job.yml"; then echo "Follow-up job must not check out code"; exit 1; fi
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'EOF'
@@ -250,7 +248,28 @@ cat >"$tmp/bin/gh" <<'EOF'
 gh "$@"
 EOF
 chmod +x "$tmp/bin/gh"
-export PATH="$tmp/bin:$PATH" TEST_KIND=followup GITHUB_EVENT_PATH="$tmp/event.json"
+export PATH="$tmp/bin:$PATH" TEST_KIND=followup GITHUB_SHA=abc123 PULLS="$tmp/pulls.json"
+write_pull() {
+  jq -n --arg body "$1" '[[{number:42, body:$body, merged_at:"2026-01-01",
+    merge_commit_sha:"abc123", base:{ref:"main"}, head:{ref:"copilot/42", repo:{full_name:"owner/repo"}}}]]' >"$PULLS"
+}
+write_pull "No follow-ups"
+for mutation in \
+  '[]' \
+  'map(map(.merged_at = null))' \
+  'map(map(.head.ref = "feature/42"))' \
+  'map(map(.head.repo.full_name = "fork/repo"))' \
+  'map(map(.head.repo = null))' \
+  'map(map(.merge_commit_sha = "other"))' \
+  'map(map(.base.ref = "other"))'; do
+  jq "$mutation" "$PULLS" >"$tmp/rejected.json"
+  mv "$tmp/rejected.json" "$PULLS"
+  : >"$CALLS"
+  bash "$tmp/followup.sh" >"$tmp/output"
+  no_changes
+  contains "$tmp/output" 'No matching merged Copilot pull request'
+  write_pull "No follow-ups"
+done
 body='### Review comments not fixed
 | Severity | File and line | Comment (one line) | Reason | Follow-up |
 |---|---|---|---|---|
@@ -261,7 +280,9 @@ body='### Review comments not fixed
 | Medium | b:5 | Fourth | Out of scope | yes |
 ### Other
 | High | x:1 | Outside | Out of scope | yes |'
-jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+write_pull "$body"
+jq '[[.[0][0] | .head.ref = "feature/42"], .[0]]' "$PULLS" >"$tmp/pages.json"
+mv "$tmp/pages.json" "$PULLS"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 contains "$CALLS" '"name":"from-review"'
@@ -279,7 +300,7 @@ body="### Review comments not fixed
 |---|---|---|---|---|
 | Medium | a:1 | $long_comment | Deferred | yes |
 | Medium | a:2 | Later | Deferred | yes |"
-jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+write_pull "$body"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 jq -e --arg comment "$long_comment" '
@@ -295,7 +316,7 @@ body='### REVIEW COMMENTS NOT FIXED ###
 | Medium | a:2 | Duplicate | Out of scope | yes |
 End of table
 | High | a:3 | Outside | Out of scope | yes |'
-jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+write_pull "$body"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 [[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 1 ]] || { echo "Expected one deduplicated follow-up:"; cat "$CALLS"; exit 1; }
@@ -304,11 +325,11 @@ body='### Review comments not fixed
 | Severity | File and line | Comment (one line) | Reason | Follow-up |
 |--|---|---|---|---|
 | High | a:1 | Invalid table | Out of scope | yes |'
-jq -n --arg body "$body" '{pull_request:{body:$body}}' >"$GITHUB_EVENT_PATH"
+write_pull "$body"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 no_changes
-jq -n '{pull_request:{body:"No follow-ups"}}' >"$GITHUB_EVENT_PATH"
+write_pull "No follow-ups"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 no_changes
