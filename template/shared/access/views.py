@@ -1,6 +1,5 @@
 from functools import wraps
 
-from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -9,8 +8,8 @@ from .models import Person
 DEV_PEOPLE = ("owner@example.invalid", "viewer@example.invalid")
 
 
-def no_access():
-    return HttpResponse("No access", status=403, content_type="text/plain")
+def no_access(request):
+    return render(request, "access/no_access.html", status=403)
 
 
 @require_http_methods(["GET", "POST"])
@@ -21,7 +20,7 @@ def choose_person(request):
             email not in DEV_PEOPLE
             or not Person.objects.filter(email=email, active=True).exists()
         ):
-            return no_access()
+            return no_access(request)
         request.session.flush()
         request.session["person_email"] = email
         return redirect("home")
@@ -37,7 +36,7 @@ def require_person(view):
             return redirect("choose_person")
         person = Person.objects.filter(email=email, active=True).first()
         if person is None:
-            return no_access()
+            return no_access(request)
         request.person = person
         return view(request, *args, **kwargs)
 
