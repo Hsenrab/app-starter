@@ -2,7 +2,9 @@
 .copier-answers.yml
 .devcontainer/*
 .gitattributes
+.github/ISSUE_TEMPLATE/*
 .github/instructions/*
+.github/pull_request_template.md
 .github/skills/*
 .github/workflows/*
 .gitignore
