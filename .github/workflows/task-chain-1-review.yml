@@ -29,7 +29,20 @@ jobs:
       GH_READ_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
     steps:
+      - name: Start Check unless workflows changed
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100")
+          if jq -e 'any(.[][]; (.filename | startswith(".github/workflows/")) or (.filename | startswith(".github/actions/")))' <<<"$files" >/dev/null; then
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.' >/dev/null
+          else
+            gh workflow run check.yml --repo "$GH_REPO" --ref "$HEAD_BRANCH"
+          fi
       - name: Mark ready, request review, and process review comments
         shell: bash
         run: |

@@ -19,6 +19,23 @@ gh() {
       repos/*) endpoint=$arg ;;
     esac
   done
+  if [[ ${TEST_KIND:-} == start-check ]]; then
+    if [[ $1 == api && $2 == --paginate ]]; then
+      case "$SCENARIO" in
+        changed_workflow) echo '[[{"filename":".github/workflows/custom.yml"}]]' ;;
+        changed_action) echo '[[{"filename":".github/actions/custom/action.yml"}]]' ;;
+        *) echo '[[{"filename":"src/example.py"}]]' ;;
+      esac
+    elif [[ $1 == api && "$endpoint" == 'repos/owner/repo/issues/42/comments' ]]; then
+      echo "comment $*" >>"$CALLS"
+    elif [[ $1 == workflow && $2 == run ]]; then
+      echo "workflow $*" >>"$CALLS"
+    else
+      echo "Unexpected start-check call: $*" >&2
+      return 1
+    fi
+    return
+  fi
   if [[ ${TEST_KIND:-} == finished ]]; then
     if [[ $1 == pr && ( $2 == view || $2 == checks ) ]]; then
       [[ $GH_TOKEN == "$GH_READ_TOKEN" ]] || { echo "PR read used the wrong token" >&2; return 1; }
@@ -217,6 +234,11 @@ contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks do
 review_workflow="$dir/../workflows/task-chain-1-review.yml"
 followup_workflow="$dir/../workflows/task-chain-2-follow-ups.yml"
 next_workflow="$dir/../workflows/task-chain-3-next-task.yml"
+check_workflows=("$dir/../workflows/check.yml" "$dir/../../template/.github/workflows/check.yml")
+for workflow in "${check_workflows[@]}"; do
+  grep -q '^  workflow_dispatch:$' "$workflow" || { echo "Missing manual Check trigger in $workflow"; exit 1; }
+  grep -q '^  check:$' <(sed -n '/^jobs:/,$p' "$workflow") || { echo "Missing check job in $workflow"; exit 1; }
+done
 for workflow in "$review_workflow" "$followup_workflow" "$next_workflow"; do
   [[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
   if [[ "$workflow" != "$review_workflow" ]] && grep -q '^    permissions:' "$workflow"; then echo "Unexpected job permissions"; exit 1; fi
@@ -225,6 +247,7 @@ for workflow in "$review_workflow" "$followup_workflow" "$next_workflow"; do
 done
 diff -u <(printf '    permissions:\n      checks: read\n      pull-requests: read\n') <(sed -n '/^    permissions:/,+2p' "$review_workflow")
 grep -Fxq "      GH_READ_TOKEN: \${{ github.token }}" "$review_workflow"
+grep -Fxq "      HEAD_BRANCH: \${{ github.event.pull_request.head.ref }}" "$review_workflow"
 [[ ! -e "$dir/../workflows/next-task.yml" ]] || { echo "Old workflow still exists"; exit 1; }
 grep -Fxq "name: 'Task chain 1: review finished work'" "$review_workflow"
 grep -Fxq "name: 'Task chain 2: create review follow-ups'" "$followup_workflow"
@@ -299,9 +322,24 @@ extract_step() {
     in_run { exit }
   ' "$1" >"$3"
 }
+extract_step "$review_workflow" "Start Check unless workflows changed" "$tmp/start-check.sh"
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
+export HEAD_BRANCH=copilot/42 TEST_KIND=start-check
+for scenario in clean changed_workflow changed_action; do
+  export SCENARIO=$scenario
+  : >"$CALLS"
+  bash "$tmp/start-check.sh" >"$tmp/output" 2>&1
+  if [[ "$scenario" == clean ]]; then
+    contains "$CALLS" 'workflow workflow run check.yml --repo owner/repo --ref copilot/42'
+    if grep -q '^comment ' "$CALLS"; then echo "Commented for a pull request without workflow changes"; exit 1; fi
+  else
+    contains "$CALLS" 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.'
+    if grep -q '^workflow ' "$CALLS"; then echo "Started Check despite workflow changes"; exit 1; fi
+  fi
+done
+export TEST_KIND=finished
 for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
