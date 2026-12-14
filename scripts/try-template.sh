@@ -377,6 +377,8 @@ git -C "$tmp/template" tag v0.2.0
 (
   cd "$tmp/app"
   scripts/update-from-starter.sh --defaults
+  git add .
+  git commit -qm "Apply starter release"
 )
 copier update --defaults "$tmp/app"
 
