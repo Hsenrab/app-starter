@@ -33,7 +33,11 @@ gh() {
     elif [[ "$endpoint" == 'repos/owner/repo/pulls/42' ]]; then
       echo "head $*" >>"$CALLS"
       if [[ "$SCENARIO" == head_error ]]; then return 1; fi
-      echo 0123456789012345678901234567890123456789
+      if [[ "$SCENARIO" == head_changed && $(grep -c '^head ' "$CALLS") == 2 ]]; then
+        echo 1123456789012345678901234567890123456789
+      else
+        echo 0123456789012345678901234567890123456789
+      fi
     elif [[ "$endpoint" == 'repos/owner/repo/actions/runs?head_sha=0123456789012345678901234567890123456789&event=pull_request&status=action_required&per_page=100' ]]; then
       echo "runs $*" >>"$CALLS"
       if [[ "$SCENARIO" == list_error ]]; then return 1; fi
@@ -387,7 +391,7 @@ extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followu
 export tmp PR_NUMBER=42 TEST_KIND=finished
 export TEST_KIND=start-check
 # area: checks
-for scenario in clean renamed_clean delayed changed_workflow changed_action renamed_workflow renamed_action no_runs approve_error head_error list_error; do
+for scenario in clean renamed_clean delayed changed_workflow changed_action renamed_workflow renamed_action no_runs approve_error head_error head_changed list_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
   bash "$tmp/start-check.sh" >"$tmp/output" 2>&1
@@ -401,7 +405,7 @@ for scenario in clean renamed_clean delayed changed_workflow changed_action rena
     if grep -q '^comment ' "$CALLS"; then echo "Commented for a pull request without workflow changes"; exit 1; fi
   elif [[ "$scenario" == changed_* || "$scenario" == renamed_workflow || "$scenario" == renamed_action ]]; then
     contains "$CALLS" 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.'
-    if grep -qE '^(head|runs|approve) ' "$CALLS"; then echo "Approved Check despite workflow changes"; exit 1; fi
+    if grep -qE '^(runs|approve) ' "$CALLS"; then echo "Approved Check despite workflow changes"; exit 1; fi
   else
     contains "$CALLS" "body=Couldn't approve the Check run automatically; please click Approve and run workflows."
     [[ $(grep -c '^comment ' "$CALLS") == 1 ]] || { echo "Expected one fallback comment"; exit 1; }
@@ -409,6 +413,8 @@ for scenario in clean renamed_clean delayed changed_workflow changed_action rena
       [[ $(grep -c '^runs ' "$CALLS") == 9 && $(grep -c '^sleep 15$' "$CALLS") == 8 ]] || { echo "Incorrect retry limit"; exit 1; }
     elif [[ "$scenario" == approve_error ]]; then
       contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/13/approve'
+    elif [[ "$scenario" == head_changed ]] && grep -qE '^(runs|approve) ' "$CALLS"; then
+      echo "Approved Check after the head changed"; exit 1
     fi
   fi
 done

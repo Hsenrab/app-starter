@@ -35,6 +35,7 @@ jobs:
         run: |
           set -euo pipefail
 
+          head_before=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha) || head_before=
           files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100")
           if jq -e 'any(.[][]; any(.filename, (.previous_filename // ""); startswith(".github/workflows/") or startswith(".github/actions/")))' <<<"$files" >/dev/null; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
@@ -43,7 +44,7 @@ jobs:
             approved=true
             runs=
             if sha=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha) &&
-              [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" == "$head_before" ]]; then
               for attempt in {1..9}; do
                 if ! response=$(gh api --paginate --slurp \
                   "repos/$GH_REPO/actions/runs?head_sha=$sha&event=pull_request&status=action_required&per_page=100") ||
