@@ -100,3 +100,33 @@ def test_explicit_tag_must_exist(update_app):
     result = run("--vcs-ref=v1.0.0")
     assert result.returncode == 0, result.stderr
     assert "refs/tags/v1.0.0" in args_file.read_text()
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_checks_conflicts_after_updater_is_overwritten(update_app, conflict):
+    starter, args_file, run = update_app
+    subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
+    app = args_file.parent / "app"
+    if conflict:
+        blob = subprocess.run(
+            ["git", "-C", str(app), "hash-object", "-w", "--stdin"],
+            input="conflict",
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        subprocess.run(
+            ["git", "-C", str(app), "update-index", "--index-info"],
+            input=f"100644 {blob} 1\tconflict.txt\n",
+            text=True,
+            check=True,
+        )
+    copier = args_file.parent / "bin/copier"
+    copier.write_text(
+        "#!/bin/sh\nprintf '#!/bin/sh\\nexit 0\\n' > scripts/update-from-starter.sh\n"
+    )
+
+    result = run()
+    assert (result.returncode != 0) == conflict, result.stderr
+    if conflict:
+        assert "Unresolved conflicts:\nconflict.txt" in result.stderr
