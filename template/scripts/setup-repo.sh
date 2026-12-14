@@ -33,8 +33,8 @@ if [[ $merge != true || $squash != false || $rebase != false || $delete_branch !
     '{"allow_merge_commit":true,"allow_squash_merge":false,"allow_rebase_merge":false,"delete_branch_on_merge":true}'
 fi
 
-rulesets=$(gh api "$api/rulesets?includes_parents=false&per_page=100" --paginate --slurp \
-  --jq '[.[][] | select(.name == "main" or .name == "release-tags") | [.name, .id] | @tsv] | .[]')
+rulesets=$(gh api "$api/rulesets?includes_parents=false&per_page=100" --paginate \
+  --jq '.[] | select(.name == "main" or .name == "release-tags") | [.name, .id] | @tsv')
 
 main_body='{"name":"main","target":"branch","enforcement":"active","bypass_actors":[],"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"pull_request","parameters":{"dismiss_stale_reviews_on_push":false,"require_code_owner_review":false,"require_last_push_approval":false,"required_approving_review_count":0,"required_review_thread_resolution":false}},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"}],"strict_required_status_checks_policy":false}}]}'
 tag_body='{"name":"release-tags","target":"tag","enforcement":"active","bypass_actors":[{"actor_type":"RepositoryRole","actor_id":5,"bypass_mode":"always"}],"conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},"rules":[{"type":"creation"},{"type":"update","parameters":{"update_allows_fetch_and_merge":false}},{"type":"deletion"}]}'
@@ -84,7 +84,7 @@ for name in main release-tags; do
   fi
 done
 
-labels=$(gh api "$api/labels?per_page=100" --paginate --slurp --jq '[.[][] | .name | ascii_downcase] | .[]')
+labels=$(gh api "$api/labels?per_page=100" --paginate --jq '.[] | .name | ascii_downcase')
 for label in hold waiting-for-me check-with-me review-fixed from-review high; do
   found=false
   while IFS= read -r existing_label; do
@@ -99,8 +99,8 @@ for label in hold waiting-for-me check-with-me review-fixed from-review high; do
 done
 
 env_api="$api/environments/task-chain"
-env_exists=$(gh api "$api/environments?per_page=100" --paginate --slurp \
-  --jq '[.[].environments[] | select((.name | ascii_downcase) == "task-chain")] | length > 0')
+env_exists=$(gh api "$api/environments?per_page=100" --paginate \
+  --jq '.environments[] | select((.name | ascii_downcase) == "task-chain") | true')
 env_ok=false
 if [[ $env_exists == true ]]; then
   env_ok=$(gh api "$env_api" --jq '
@@ -116,8 +116,8 @@ fi
 
 policies=''
 if [[ $env_exists == true ]]; then
-  policies=$(gh api "$env_api/deployment-branch-policies?per_page=100" --paginate --slurp \
-    --jq '[.[].branch_policies[] | [.id, .name, .type] | @tsv] | .[]')
+  policies=$(gh api "$env_api/deployment-branch-policies?per_page=100" --paginate \
+    --jq '.branch_policies[] | [.id, .name, .type] | @tsv')
 fi
 main_policy=false
 while IFS=$'\t' read -r id name type; do

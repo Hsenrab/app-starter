@@ -16,6 +16,8 @@ import sys
 
 args = sys.argv[1:]
 assert args.pop(0) == "api"
+assert not ("--slurp" in args and "--jq" in args)
+paginate = "--paginate" in args
 method = "GET"
 query = None
 endpoint = None
@@ -42,19 +44,19 @@ if method == "GET":
     if endpoint == "":
         result = state["repo"]
     elif endpoint == "/rulesets":
-        result = [[{"name": r["name"], "id": r["id"]} for r in state["rulesets"]]]
+        result = [{"name": r["name"], "id": r["id"]} for r in state["rulesets"]]
     elif endpoint.startswith("/rulesets/"):
         if os.environ.get("FAIL_RULESET_READ"):
             sys.exit(1)
         result = next(r for r in state["rulesets"] if r["id"] == int(endpoint.rsplit("/", 1)[1]))
     elif endpoint == "/labels":
-        result = [state["labels"]]
+        result = state["labels"]
     elif endpoint == "/environments":
-        result = [{"environments": [state["environment"]] if state["environment"] else []}]
+        result = [state["environment"]] if state["environment"] else []
     elif endpoint == "/environments/task-chain":
         result = state["environment"]
     elif endpoint == "/environments/task-chain/deployment-branch-policies":
-        result = [{"branch_policies": state["policies"]}]
+        result = state["policies"]
     else:
         raise AssertionError(endpoint)
 else:
@@ -86,10 +88,19 @@ else:
         json.dump(state, f)
     result = {}
 
-if query:
-    subprocess.run(["jq", "-r", query], input=json.dumps(result), text=True, check=True)
+if paginate:
+    pages = [[], result[:1], result[1:], []]
+    key = {"/environments": "environments",
+           "/environments/task-chain/deployment-branch-policies": "branch_policies"}.get(endpoint)
+    if key:
+        pages = [{key: page} for page in pages]
 else:
-    print(json.dumps(result))
+    pages = [result]
+for page in pages:
+    if query:
+        subprocess.run(["jq", "-r", query], input=json.dumps(page), text=True, check=True)
+    else:
+        print(json.dumps(page))
 PY
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
