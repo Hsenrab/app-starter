@@ -10,6 +10,8 @@
    request's head branch unless the pull request changes `.github/workflows/`
    or `.github/actions/`; in that case, it comments and leaves Check for manual
    approval.
+   If the pull request or a closing issue has `check-with-me`, Hannah tries and
+   merges it instead.
 2. On a push to `main`, it creates review follow-up issues from the description
    of the same-repository Copilot pull request merged by that commit. Other
    pushes do not create follow-up issues.

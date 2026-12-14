@@ -85,6 +85,14 @@ jobs:
             exit 1
           fi
 
+          repo_labels=$(gh api --paginate --slurp "repos/$GH_REPO/labels?per_page=100")
+          if ! jq -e 'any(.[][]; .name == "check-with-me")' <<<"$repo_labels" >/dev/null; then
+            if ! gh api --method POST "repos/$GH_REPO/labels" \
+              -f name=check-with-me -f color=ededed >/dev/null; then
+              repo_labels=$(gh api --paginate --slurp "repos/$GH_REPO/labels?per_page=100")
+              jq -e 'any(.[][]; .name == "check-with-me")' <<<"$repo_labels" >/dev/null
+            fi
+          fi
           labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100")
           load_review_comments() {
             review_comments=$(gh api --paginate --slurp \
@@ -117,6 +125,48 @@ jobs:
             fi
           }
           stop_on_high_review
+          stop_on_check_with_me() {
+            local closing issues issue_repo issue_number issue_labels
+            if ! jq -e 'any(.[][]; .name == "check-with-me")' <<<"$labels" >/dev/null; then
+              closing=$(gh api graphql --paginate --slurp \
+                -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+                  repository(owner: $owner, name: $name) {
+                    pullRequest(number: $number) {
+                      closingIssuesReferences(first: 100, after: $endCursor) {
+                        nodes { number repository { nameWithOwner } }
+                        pageInfo { hasNextPage endCursor }
+                      }
+                    }
+                  }
+                }' -f owner="${GH_REPO%%/*}" -f name="${GH_REPO#*/}" -F number="$PR_NUMBER")
+              issues=$(jq -r '
+                if length == 0 or any(.[];
+                  (.data.repository.pullRequest.closingIssuesReferences.nodes | type) != "array" or
+                  any(.data.repository.pullRequest.closingIssuesReferences.nodes[]?;
+                    (.repository.nameWithOwner | type) != "string" or (.number | type) != "number")
+                ) then
+                  error("Closing issues not found")
+                else
+                  .[].data.repository.pullRequest.closingIssuesReferences.nodes[] |
+                  [.repository.nameWithOwner, (.number | tostring)] | @tsv
+                end
+              ' <<<"$closing")
+              while IFS=$'\t' read -r issue_repo issue_number; do
+                [[ -n "$issue_number" ]] || continue
+                issue_labels=$(gh api --paginate --slurp "repos/$issue_repo/issues/$issue_number/labels?per_page=100")
+                if jq -e 'any(.[][]; .name == "check-with-me")' <<<"$issue_labels" >/dev/null; then
+                  labels='[[{"name":"check-with-me"}]]'
+                  break
+                fi
+              done <<<"$issues"
+            fi
+            if jq -e 'any(.[][]; .name == "check-with-me")' <<<"$labels" >/dev/null; then
+              gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+                -f 'body=Left for Hannah to try and merge: this task is marked check-with-me.' >/dev/null
+              exit 0
+            fi
+          }
+          stop_on_check_with_me
           if jq -e 'any(.[][]; .name == "hold")' <<<"$labels" >/dev/null; then
             echo "The pull request has the hold label; stopping."
             exit 0
@@ -155,6 +205,7 @@ jobs:
               -f "body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head." >/dev/null
             exit 0
           fi
+          stop_on_check_with_me
           if jq -e 'any(.[][]; .name == "hold")' <<<"$labels" >/dev/null; then
             echo "The pull request has the hold label; stopping."
             exit 0
