@@ -125,6 +125,7 @@ assert checks == {"required_status_checks": [{"context": "check"}], "strict_requ
 assert tags["bypass_actors"] == [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}]
 assert tags["conditions"]["ref_name"]["include"] == ["refs/tags/v*"]
 assert {r["type"] for r in tags["rules"]} == {"creation", "update", "deletion"}
+assert next(r["parameters"] for r in tags["rules"] if r["type"] == "update") == {"update_allows_fetch_and_merge": False}
 assert len(state["labels"]) == 6 and state["labels"][0]["color"] == "123456"
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
 assert calls[-1] == ["PATCH", "", {"allow_auto_merge": True}]
