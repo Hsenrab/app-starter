@@ -189,12 +189,17 @@ for name in issue_types:
         repo / f"template/.github/ISSUE_TEMPLATE/{name}.yml"
     ).read_bytes()
 dependabot_configs = [
-    (repo / ".github/dependabot.yml", {"pip": "/template", "github-actions": "/"}),
+    (repo / ".github/dependabot.yml", {
+        "pip": {"directory": "/template"},
+        "github-actions": {"directories": ["/", "/template/.github/workflows"]},
+    }),
     (repo / "template/.github/dependabot.yml", {
-        "pip": "/", "github-actions": "/", "devcontainers": "/",
+        "pip": {"directory": "/"}, "github-actions": {"directory": "/"},
+        "devcontainers": {"directory": "/"},
     }),
     (app / ".github/dependabot.yml", {
-        "pip": "/", "github-actions": "/", "devcontainers": "/",
+        "pip": {"directory": "/"}, "github-actions": {"directory": "/"},
+        "devcontainers": {"directory": "/"},
     }),
 ]
 for path, ecosystems in dependabot_configs:
@@ -202,12 +207,15 @@ for path, ecosystems in dependabot_configs:
     assert set(dependabot) == {"version", "updates"}
     assert dependabot["version"] == 2
     assert {
-        update["package-ecosystem"]: update["directory"]
+        update["package-ecosystem"]: {
+            key: update[key] for key in ("directory", "directories") if key in update
+        }
         for update in dependabot["updates"]
     } == ecosystems
     for update in dependabot["updates"]:
+        directories_key = "directories" if "directories" in update else "directory"
         assert set(update) == {
-            "package-ecosystem", "directory", "schedule",
+            "package-ecosystem", directories_key, "schedule",
             "open-pull-requests-limit", "groups",
         }
         assert update["schedule"] == {"interval": "monthly"}
@@ -315,8 +323,26 @@ EOF
   grep -q 'Starter-owned file changed: .gitattributes' "$tmp/check-all.log"
   grep -q 'Shared-files check failed' "$tmp/check-all.log"
   git reset -q --hard origin/main
+
+  git switch -qc dependabot-update-test
+  sed -i 's/Django==5.2.20/Django==5.2.21/' requirements/shared.txt
+  sed -i 's/11bd71901bbe5b1630ceea73d27597364c9af683/22bd71901bbe5b1630ceea73d27597364c9af683/' .github/workflows/check.yml
+  git add requirements/shared.txt .github/workflows/check.yml
+  git commit -qm "Update shared requirements and workflow action"
+  DEPENDABOT_UPDATE=1 scripts/check-shared-files
+
+  printf '\n# Unrelated starter-owned change\n' >> .gitattributes
+  git add .gitattributes
+  git commit -qm "Change unrelated starter-owned file"
+  if DEPENDABOT_UPDATE=1 scripts/check-shared-files >"$tmp/check-all.log" 2>&1; then
+    echo "Dependabot update bypassed an unrelated starter-owned file" >&2
+    exit 1
+  fi
+  grep -q 'Starter-owned file changed: .gitattributes' "$tmp/check-all.log"
+  git reset -q --hard origin/main
 )
-echo "check-all rejected an unlabelled test, missing migration, and shared-file change"
+echo "check-all rejected an unlabelled test, missing migration, and unauthorized shared-file changes"
+echo "Dependabot updates were limited to dependency manifests and workflow files"
 
 owned=(
   README.md

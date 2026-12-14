@@ -16,6 +16,7 @@ jobs:
     env:
       DJANGO_DEVELOPMENT: "1"
       TEMPLATE_UPDATE: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'template-update') && '1' || '0' }}
+      DEPENDABOT_UPDATE: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && '1' || '0' }}
     services:
       postgres:
         image: postgres:17
