@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Area: automation
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export STATE="$tmp/state.json" CALLS="$tmp/calls.jsonl"
+mkdir "$tmp/bin"
+cat >"$tmp/bin/gh" <<'PY'
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+
+args = sys.argv[1:]
+assert args.pop(0) == "api"
+method = "GET"
+query = None
+endpoint = None
+body = None
+while args:
+    arg = args.pop(0)
+    if arg == "--method":
+        method = args.pop(0)
+    elif arg == "--jq":
+        query = args.pop(0)
+    elif arg == "--input":
+        assert args.pop(0) == "-"
+        body = json.load(sys.stdin)
+    elif arg not in ("--paginate", "--slurp"):
+        assert endpoint is None
+        endpoint = arg.split("?")[0].removeprefix("repos/owner/repo")
+
+with open(os.environ["STATE"]) as f:
+    state = json.load(f)
+with open(os.environ["CALLS"], "a") as f:
+    f.write(json.dumps([method, endpoint, body]) + "\n")
+
+if method == "GET":
+    if endpoint == "":
+        result = state["repo"]
+    elif endpoint == "/rulesets":
+        result = [[{"name": r["name"], "id": r["id"]} for r in state["rulesets"]]]
+    elif endpoint.startswith("/rulesets/"):
+        result = next(r for r in state["rulesets"] if r["id"] == int(endpoint.rsplit("/", 1)[1]))
+    elif endpoint == "/labels":
+        result = [state["labels"]]
+    elif endpoint == "/environments":
+        result = [{"environments": [state["environment"]] if state["environment"] else []}]
+    elif endpoint == "/environments/task-chain":
+        result = state["environment"]
+    elif endpoint == "/environments/task-chain/deployment-branch-policies":
+        result = [{"branch_policies": state["policies"]}]
+    else:
+        raise AssertionError(endpoint)
+else:
+    if endpoint == "":
+        state["repo"].update(body)
+    elif endpoint == "/rulesets":
+        body["id"] = len(state["rulesets"]) + 1
+        state["rulesets"].append(body)
+    elif endpoint.startswith("/rulesets/"):
+        rule = next(r for r in state["rulesets"] if r["id"] == int(endpoint.rsplit("/", 1)[1]))
+        rule.update(body)
+    elif endpoint == "/labels":
+        state["labels"].append(body)
+    elif endpoint == "/environments/task-chain":
+        state["environment"] = {
+            "name": "task-chain",
+            "deployment_branch_policy": body["deployment_branch_policy"],
+            "protection_rules": [],
+        }
+    elif endpoint == "/environments/task-chain/deployment-branch-policies":
+        body["id"] = max((p["id"] for p in state["policies"]), default=0) + 1
+        state["policies"].append(body)
+    elif endpoint.startswith("/environments/task-chain/deployment-branch-policies/"):
+        policy_id = int(endpoint.rsplit("/", 1)[1])
+        state["policies"] = [p for p in state["policies"] if p["id"] != policy_id]
+    else:
+        raise AssertionError((method, endpoint))
+    with open(os.environ["STATE"], "w") as f:
+        json.dump(state, f)
+    result = {}
+
+if query:
+    subprocess.run(["jq", "-r", query], input=json.dumps(result), text=True, check=True)
+else:
+    print(json.dumps(result))
+PY
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH"
+
+cat >"$STATE" <<'JSON'
+{"repo":{"default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true,"delete_branch_on_merge":false,"allow_auto_merge":false},"rulesets":[],"labels":[{"name":"hold","color":"123456"}],"environment":null,"policies":[]}
+JSON
+
+scripts=("$root/scripts/setup-repo.sh" "$root/template/scripts/setup-repo.sh")
+"${scripts[0]}" owner/repo >"$tmp/dry-run"
+python - <<'PY'
+import json, os
+calls = [json.loads(line) for line in open(os.environ["CALLS"])]
+assert calls and all(call[0] == "GET" for call in calls)
+PY
+grep -q 'Create main ruleset' "$tmp/dry-run"
+grep -q 'gh secret set COPILOT_ASSIGN_TOKEN --env task-chain --repo owner/repo' "$tmp/dry-run"
+
+: >"$CALLS"
+"${scripts[1]}" owner/repo --apply >"$tmp/apply"
+python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+calls = [json.loads(line) for line in open(os.environ["CALLS"]) if not line.startswith('["GET"')]
+main, tags = state["rulesets"]
+assert main["bypass_actors"] == []
+assert main["conditions"]["ref_name"] == {"include": ["~DEFAULT_BRANCH"], "exclude": []}
+assert {r["type"] for r in main["rules"]} == {"deletion", "non_fast_forward", "pull_request", "required_status_checks"}
+pr = next(r["parameters"] for r in main["rules"] if r["type"] == "pull_request")
+checks = next(r["parameters"] for r in main["rules"] if r["type"] == "required_status_checks")
+assert pr["required_approving_review_count"] == 0
+assert checks == {"required_status_checks": [{"context": "check"}], "strict_required_status_checks_policy": False}
+assert tags["bypass_actors"] == [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}]
+assert tags["conditions"]["ref_name"]["include"] == ["refs/tags/v*"]
+assert {r["type"] for r in tags["rules"]} == {"creation", "update", "deletion"}
+assert len(state["labels"]) == 6 and state["labels"][0]["color"] == "123456"
+assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
+assert calls[-1] == ["PATCH", "", {"allow_auto_merge": True}]
+assert all(any(c[1] == "/rulesets" and c[2]["name"] == name for c in calls[:-1]) for name in ("main", "release-tags"))
+PY
+
+: >"$CALLS"
+"${scripts[0]}" owner/repo --apply >"$tmp/second"
+python - <<'PY'
+import json, os
+assert all(json.loads(line)[0] == "GET" for line in open(os.environ["CALLS"]))
+state = json.load(open(os.environ["STATE"]))
+state["rulesets"][0]["bypass_actors"] = [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}]
+state["policies"].append({"id": 2, "name": "*", "type": "tag"})
+state["environment"]["protection_rules"] = [{"type": "wait_timer", "wait_timer": 5}]
+json.dump(state, open(os.environ["STATE"], "w"))
+PY
+: >"$CALLS"
+"${scripts[1]}" owner/repo --apply >"$tmp/drift"
+python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+assert state["rulesets"][0]["bypass_actors"] == []
+assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
+assert state["environment"]["protection_rules"] == []
+PY
+if "${scripts[0]}" owner/repo --wrong >/dev/null 2>&1; then
+  echo "Invalid option accepted" >&2
+  exit 1
+fi
+echo "Repository setup tests passed (area: automation)"

@@ -60,21 +60,16 @@ the task chain. The expected table columns are `Severity`, `File and line`,
 
 ## One-time setup and renewal
 
-1. Create a GitHub fine-grained personal access token, limited to your four app
-   repositories, with a 90-day expiry. Grant repository permissions: Metadata
-   read-only; Actions, Contents, Issues, and Pull requests read and write.
-   Include this repository in the selected repositories to run its workflow.
-   Fine-grained tokens cannot read check results, so the workflow uses its built-in token for checks.
-2. Create an environment named `task-chain`, limited to the `main` branch, with
-   no required reviewers or wait timer. Add the token as the environment secret
-   `COPILOT_ASSIGN_TOKEN`.
-3. In Settings → Actions → Policies, allow `pull_request_target` for
-   `.github/workflows/task-chain-1-review.yml`; public repositories need this
-   policy.
-4. In Settings → Copilot → Cloud agent, turn off **Require approval for
-   workflow runs**.
-5. Before expiry, create a replacement token with the same repository access
-   and permissions, update the secret, and revoke the old token.
+Run `scripts/setup-repo.sh OWNER/REPO` to preview the changes, then run
+`scripts/setup-repo.sh OWNER/REPO --apply` and follow the printed manual steps.
+The authenticated `gh` account needs permission to administer the repository.
+
+The fine-grained token "copilot task chain" has a 90-day expiry and repository
+permissions: Metadata read-only; Actions, Contents, Issues, and Pull requests
+read and write. Fine-grained tokens cannot read check results, so the workflow
+uses its built-in token for checks. Before expiry, create a replacement token
+with the same repository access and permissions, update the environment secret,
+and revoke the old token.
 
 To keep a task from being started, add the `hold` label to it. Remove the label
 when it is ready; another completed task or a manually dispatched run is needed

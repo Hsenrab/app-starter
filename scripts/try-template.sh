@@ -7,6 +7,7 @@ if [[ "$(copier --version)" != "copier 9.19.1" ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$root/.github/scripts/test-setup-repo.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/template"
@@ -81,6 +82,7 @@ files=(
   scripts/check
   scripts/check-all
   scripts/check-shared-files
+  scripts/setup-repo.sh
   shared/starter-owned.txt
   conftest.py
   manage.py
