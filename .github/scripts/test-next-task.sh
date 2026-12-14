@@ -124,7 +124,7 @@ gh() {
         if [[ -e "$tmp/review-requested" ]]; then
           jq -n --arg scenario "$SCENARIO" '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}},
             {"id":2,"user":{"login":"copilot-pull-request-reviewer[bot]"},
-             "commit_id": (if $scenario == "missing_commit" then null else "0123456789012345678901234567890123456789" end),
+             "commit_id": (if $scenario == "missing_commit" then null elif $scenario == "startup_success" then "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" else "0123456789012345678901234567890123456789" end),
              "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]' |
             jq --arg scenario "$SCENARIO" --argjson finished "$(test -e "$tmp/checks-finished" && echo true || echo false)" '
               if $finished and ($scenario | startswith("newer_")) then
@@ -415,6 +415,22 @@ for scenario in clean renamed_clean changed_workflow changed_action renamed_work
     fi
   fi
   if grep -q '/approve' "$CALLS"; then echo "Unexpected approval call"; exit 1; fi
+done
+for scenario in clean ref_error; do
+  export TEST_KIND=start-check SCENARIO=$scenario
+  : >"$CALLS"
+  rm -f "$tmp/review-requested" "$tmp/checks-finished"
+  bash "$tmp/start-check.sh"
+  export TEST_KIND=finished
+  if [[ "$scenario" == clean ]]; then export SCENARIO=startup_success; else export SCENARIO=empty; fi
+  bash "$tmp/finished.sh" >"$tmp/output" 2>&1
+  if [[ "$scenario" == clean ]]; then
+    [[ $(grep -n '^ref ' "$CALLS" | cut -d: -f1) -lt $(grep -n '^request$' "$CALLS" | cut -d: -f1) ]]
+    contains "$CALLS" 'merge api --method PUT repos/owner/repo/pulls/42/merge -f sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -f merge_method=merge'
+  else
+    contains "$CALLS" "body=Couldn't start Check automatically; please click Approve and run workflows."
+    contains "$CALLS" request
+  fi
 done
 export TEST_KIND=finished
 # area: checks
