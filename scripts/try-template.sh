@@ -130,7 +130,7 @@ assert job["steps"][0]["with"]["fetch-depth"] == "0"
 checks = {step["run"]: step["if"] for step in job["steps"] if step.get("run", "").startswith("scripts/check")}
 assert checks == {
     "scripts/check": "github.event_name == 'pull_request' && github.base_ref != 'main'",
-    "scripts/check-all": "github.event_name == 'push' || github.base_ref == 'main'",
+    "scripts/check-all": "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.base_ref == 'main'",
 }
 print("Generated workflow check routing verified")
 starter = [
