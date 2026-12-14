@@ -20,7 +20,8 @@ gh() {
     esac
   done
   if [[ ${TEST_KIND:-} == start-check ]]; then
-    if [[ $1 == api && $2 == --paginate ]]; then
+    [[ $GH_TOKEN == placeholder ]] || { echo "Check approval used the wrong token" >&2; return 1; }
+    if [[ "$endpoint" == 'repos/owner/repo/pulls/42/files?per_page=100' ]]; then
       case "$SCENARIO" in
         changed_workflow) echo '[[{"filename":".github/workflows/custom.yml"}]]' ;;
         changed_action) echo '[[{"filename":".github/actions/custom/action.yml"}]]' ;;
@@ -29,10 +30,28 @@ gh() {
         renamed_clean) echo '[[{"filename":"other/example.py","previous_filename":"src/example.py"}]]' ;;
         *) echo '[[{"filename":"src/example.py"}]]' ;;
       esac
+    elif [[ "$endpoint" == 'repos/owner/repo/pulls/42' ]]; then
+      echo "head $*" >>"$CALLS"
+      if [[ "$SCENARIO" == head_error ]]; then return 1; fi
+      if [[ "$SCENARIO" == head_changed && $(grep -c '^head ' "$CALLS") == 2 ]]; then
+        echo 1123456789012345678901234567890123456789
+      else
+        echo 0123456789012345678901234567890123456789
+      fi
+    elif [[ "$endpoint" == 'repos/owner/repo/actions/runs?head_sha=0123456789012345678901234567890123456789&event=pull_request&status=action_required&per_page=100' ]]; then
+      echo "runs $*" >>"$CALLS"
+      if [[ "$SCENARIO" == list_error ]]; then return 1; fi
+      if [[ "$SCENARIO" == no_runs ]] ||
+        [[ "$SCENARIO" == delayed && $(grep -c '^runs ' "$CALLS") -lt 3 ]]; then
+        echo '[{"workflow_runs":[]}]'
+      else
+        echo '[{"workflow_runs":[{"id":11,"path":".github/workflows/check.yml"},{"id":12,"path":".github/workflows/other.yml"}]},{"workflow_runs":[{"id":13,"path":".github/workflows/check.yml"}]}]'
+      fi
+    elif [[ "$endpoint" == repos/owner/repo/actions/runs/*/approve ]]; then
+      echo "approve $*" >>"$CALLS"
+      if [[ "$SCENARIO" == approve_error && "$endpoint" == */11/approve ]]; then return 1; fi
     elif [[ $1 == api && "$endpoint" == 'repos/owner/repo/issues/42/comments' ]]; then
       echo "comment $*" >>"$CALLS"
-    elif [[ $1 == workflow && $2 == run ]]; then
-      echo "workflow $*" >>"$CALLS"
     else
       echo "Unexpected start-check call: $*" >&2
       return 1
@@ -215,6 +234,14 @@ gh() {
   esac
 }
 export -f gh
+sleep() {
+  if [[ ${TEST_KIND:-} == start-check ]]; then
+    echo "sleep $*" >>"$CALLS"
+  else
+    command sleep "$@"
+  fi
+}
+export -f sleep
 
 run() {
   export SCENARIO=$1 DRY_RUN=${2:-false} TASK_BASE_BRANCH=${3:-main}
@@ -283,7 +310,7 @@ for workflow in "$review_workflow" "$followup_workflow" "$next_workflow"; do
 done
 diff -u <(printf '    permissions:\n      checks: read\n      pull-requests: read\n') <(sed -n '/^    permissions:/,+2p' "$review_workflow")
 grep -Fxq "      GH_READ_TOKEN: \${{ github.token }}" "$review_workflow"
-grep -Fxq "      HEAD_BRANCH: \${{ github.event.pull_request.head.ref }}" "$review_workflow"
+if grep -Fq 'actions/checkout' "$review_workflow"; then echo "Review job must not check out code"; exit 1; fi
 [[ ! -e "$dir/../workflows/next-task.yml" ]] || { echo "Old workflow still exists"; exit 1; }
 grep -Fxq "name: 'Task chain 1: review finished work'" "$review_workflow"
 grep -Fxq "name: 'Task chain 2: create review follow-ups'" "$followup_workflow"
@@ -358,21 +385,37 @@ extract_step() {
     in_run { exit }
   ' "$1" >"$3"
 }
-extract_step "$review_workflow" "Start Check unless workflows changed" "$tmp/start-check.sh"
+extract_step "$review_workflow" "Approve Check unless workflows changed" "$tmp/start-check.sh"
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
-export HEAD_BRANCH=copilot/42 TEST_KIND=start-check
-for scenario in clean renamed_clean changed_workflow changed_action renamed_workflow renamed_action; do
+export TEST_KIND=start-check
+# area: checks
+for scenario in clean renamed_clean delayed changed_workflow changed_action renamed_workflow renamed_action no_runs approve_error head_error head_changed list_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
   bash "$tmp/start-check.sh" >"$tmp/output" 2>&1
-  if [[ "$scenario" == clean || "$scenario" == renamed_clean ]]; then
-    contains "$CALLS" 'workflow workflow run check.yml --repo owner/repo --ref copilot/42'
+  if [[ "$scenario" == clean || "$scenario" == renamed_clean || "$scenario" == delayed ]]; then
+    contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/11/approve'
+    contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/13/approve'
+    [[ $(grep -c '^approve ' "$CALLS") == 2 ]] || { echo "Approved an unrelated run"; exit 1; }
+    if [[ "$scenario" == delayed ]]; then
+      [[ $(grep -c '^sleep 15$' "$CALLS") == 2 ]] || { echo "Incorrect retry interval"; exit 1; }
+    fi
     if grep -q '^comment ' "$CALLS"; then echo "Commented for a pull request without workflow changes"; exit 1; fi
-  else
+  elif [[ "$scenario" == changed_* || "$scenario" == renamed_workflow || "$scenario" == renamed_action ]]; then
     contains "$CALLS" 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.'
-    if grep -q '^workflow ' "$CALLS"; then echo "Started Check despite workflow changes"; exit 1; fi
+    if grep -qE '^(runs|approve) ' "$CALLS"; then echo "Approved Check despite workflow changes"; exit 1; fi
+  else
+    contains "$CALLS" "body=Couldn't approve the Check run automatically; please click Approve and run workflows."
+    [[ $(grep -c '^comment ' "$CALLS") == 1 ]] || { echo "Expected one fallback comment"; exit 1; }
+    if [[ "$scenario" == no_runs ]]; then
+      [[ $(grep -c '^runs ' "$CALLS") == 9 && $(grep -c '^sleep 15$' "$CALLS") == 8 ]] || { echo "Incorrect retry limit"; exit 1; }
+    elif [[ "$scenario" == approve_error ]]; then
+      contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/13/approve'
+    elif [[ "$scenario" == head_changed ]] && grep -qE '^(runs|approve) ' "$CALLS"; then
+      echo "Approved Check after the head changed"; exit 1
+    fi
   fi
 done
 export TEST_KIND=finished

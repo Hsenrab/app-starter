@@ -6,10 +6,11 @@
    `[WIP]`, the task chain reviews the finished work. After the review and any
    fix round, after checks pass, it merges the exact commit that was reviewed,
    unless the latest review still has a High comment or the pull request has
-   the `hold` label. Before each review request, it starts Check on the pull
-   request's head branch unless the pull request changes `.github/workflows/`
+   the `hold` label. Before each review request, it approves held Check runs
+   for the pull request's current head unless the pull request changes `.github/workflows/`
    or `.github/actions/`; in that case, it comments and leaves Check for manual
-   approval.
+   approval. If no held run appears or approval fails, it asks Hannah to approve
+   the workflows manually and continues the review.
    If the pull request or a closing issue has `check-with-me`, Hannah tries and
    merges it instead.
 2. On a push to `main`, it creates review follow-up issues from the description

@@ -19,6 +19,12 @@ severity is treated as Medium; Low-only reviews do not trigger a fix round.
 The label prevents a follow-up review from reopening the task; remove it only
 when another review cycle should be requested.
 
+Before each review, the job approves held Check runs for the pull request's
+current head. If the pull request changes workflows or actions, it instead
+asks Hannah to review and approve them by hand. If no held Check run appears
+within two minutes or approval fails, it comments: "Couldn't approve the Check
+run automatically; please click Approve and run workflows." The review continues.
+
 After a review requiring no fix round, or the review after a fix round, the job
 waits for required checks and merges with a merge commit if the latest review
 has no High comments and the pull request has no `hold` label. The merge only
