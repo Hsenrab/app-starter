@@ -76,8 +76,11 @@ for name in main release-tags; do
   fi
   if [[ -z $ids ]]; then
     change "Create $name ruleset" POST "$api/rulesets" "$body"
-  elif [[ $(gh api "$api/rulesets/$ids" --jq "$predicate") != true ]]; then
-    change "Update $name ruleset" PUT "$api/rulesets/$ids" "$body"
+  else
+    ruleset_ok=$(gh api "$api/rulesets/$ids" --jq "$predicate")
+    if [[ $ruleset_ok != true ]]; then
+      change "Update $name ruleset" PUT "$api/rulesets/$ids" "$body"
+    fi
   fi
 done
 

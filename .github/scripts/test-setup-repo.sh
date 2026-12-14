@@ -44,6 +44,8 @@ if method == "GET":
     elif endpoint == "/rulesets":
         result = [[{"name": r["name"], "id": r["id"]} for r in state["rulesets"]]]
     elif endpoint.startswith("/rulesets/"):
+        if os.environ.get("FAIL_RULESET_READ"):
+            sys.exit(1)
         result = next(r for r in state["rulesets"] if r["id"] == int(endpoint.rsplit("/", 1)[1]))
     elif endpoint == "/labels":
         result = [state["labels"]]
@@ -131,6 +133,15 @@ PY
 
 : >"$CALLS"
 "${scripts[0]}" owner/repo --apply >"$tmp/second"
+python - <<'PY'
+import json, os
+assert all(json.loads(line)[0] == "GET" for line in open(os.environ["CALLS"]))
+PY
+: >"$CALLS"
+if FAIL_RULESET_READ=1 "${scripts[0]}" owner/repo --apply >"$tmp/read-error"; then
+  echo "Ruleset read failure was ignored" >&2
+  exit 1
+fi
 python - <<'PY'
 import json, os
 assert all(json.loads(line)[0] == "GET" for line in open(os.environ["CALLS"]))
