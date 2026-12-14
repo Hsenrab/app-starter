@@ -67,10 +67,23 @@ gh() {
       [[ "$SCENARIO" != merge_failed && "$SCENARIO" != stale_review ]]
       return
     fi
+    if [[ $1 == api && $2 == graphql ]]; then
+      if [[ "$SCENARIO" == closing_error ]]; then return 1; fi
+      case "$SCENARIO" in
+        closing_invalid) echo '[{"data":{"repository":{"pullRequest":null}}}]' ;;
+        no_closing_issue) echo '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[]}}}}}]' ;;
+        second_page_issue) echo '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[]}}}}},{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[{"number":21,"repository":{"nameWithOwner":"owner/repo"}}]}}}}}]' ;;
+        *) echo '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[{"number":21,"repository":{"nameWithOwner":"owner/repo"}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}]' ;;
+      esac
+      return
+    fi
     case "$endpoint" in
       'repos/owner/repo')
         if [[ "$SCENARIO" == setting_error ]]; then return 1; fi
         if [[ "$SCENARIO" == auto_merge_disabled ]]; then echo false; else echo true; fi ;;
+      'repos/owner/repo/labels?per_page=100')
+        if [[ "$SCENARIO" == create_label ]]; then echo '[[]]'; else echo '[[{"name":"check-with-me"}]]'; fi ;;
+      'repos/owner/repo/labels') echo "create-label $*" >>"$CALLS" ;;
       'repos/owner/repo/pulls/42') echo false ;;
       'repos/owner/repo/pulls/42/merge')
         echo "merge $*" >>"$CALLS"
@@ -92,17 +105,27 @@ gh() {
           touch "$tmp/review-requested"
           echo '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}}]]'
         fi ;;
-      *'/labels?per_page=100')
+      'repos/owner/repo/issues/21/labels?per_page=100')
+        if [[ "$SCENARIO" == issue_label_error ]]; then return 1; fi
+        if [[ "$SCENARIO" == issue_label || "$SCENARIO" == second_page_issue ]] || [[ "$SCENARIO" == late_issue_label && -e "$tmp/checks-finished" ]]; then
+          echo '[[{"name":"check-with-me"}]]'
+        else
+          echo '[[]]'
+        fi ;;
+      'repos/owner/repo/issues/42/labels?per_page=100')
         case "$SCENARIO" in
           final_hold) echo '[[{"name":"review-fixed"},{"name":"hold"}]]' ;;
           final_*) echo '[[{"name":"review-fixed"}]]' ;;
           hold) echo '[[{"name":"hold"}]]' ;;
+          pr_label|label_fix) echo '[[{"name":"check-with-me"}]]' ;;
+          late_pr_label)
+            if [[ -e "$tmp/checks-finished" ]]; then echo '[[{"name":"check-with-me"}]]'; else echo '[[]]'; fi ;;
           *) echo '[[]]' ;;
         esac ;;
       *'/reviews/2/comments?per_page=100')
         case "$SCENARIO" in
           high|final_high) echo '[[{"severity":"High"}]]' ;;
-          medium|final_medium) echo '[[{"severity":"Medium"}]]' ;;
+          medium|final_medium|label_fix) echo '[[{"severity":"Medium"}]]' ;;
           missing) echo '[[{}]]' ;;
           low) echo '[[{"severity":"Low"}]]' ;;
           overview_low) echo '[[{"id":123}]]' ;;
@@ -343,23 +366,33 @@ for scenario in clean renamed_clean changed_workflow changed_action renamed_work
   fi
 done
 export TEST_KIND=finished
-for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error; do
+# area: checks
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error pr_label issue_label second_page_issue late_pr_label late_issue_label label_fix create_label no_closing_issue closing_error closing_invalid issue_label_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
   rm -f "$tmp/review-requested" "$tmp/checks-finished"
-  if [[ "$scenario" == newer_comments_error ]]; then
+  if [[ "$scenario" == newer_comments_error || "$scenario" == closing_error || "$scenario" == closing_invalid || "$scenario" == issue_label_error ]]; then
     if bash "$tmp/finished.sh" >"$tmp/output"; then
       echo "Review comments failure was accepted"; exit 1
     fi
     if grep -q '^merge ' "$CALLS"; then echo "Merged without refreshed review comments"; exit 1; fi
     continue
   fi
-  bash "$tmp/finished.sh" >"$tmp/output" 2>&1
+  bash "$tmp/finished.sh" >"$tmp/output" 2>&1 || { cat "$tmp/output"; exit 1; }
   contains "$CALLS" request
-  if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed ]]; then
+  if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed || "$scenario" == label_fix ]]; then
     contains "$CALLS" 'labels[]=review-fixed'
     contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
     [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == pr_label || "$scenario" == issue_label || "$scenario" == second_page_issue || "$scenario" == late_pr_label || "$scenario" == late_issue_label ]]; then
+    contains "$CALLS" 'body=Left for Hannah to try and merge: this task is marked check-with-me.'
+    [[ $(grep -c '^comment ' "$CALLS") == 1 ]] || { echo "Expected one comment"; exit 1; }
+    if grep -q '^merge ' "$CALLS"; then echo "Merged despite check-with-me"; exit 1; fi
+    if [[ "$scenario" == late_* ]]; then
+      contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --watch'
+    elif grep -q '^checks ' "$CALLS"; then
+      echo "Waited for checks despite check-with-me"; exit 1
+    fi
   elif [[ "$scenario" == final_high ]]; then
     contains "$CALLS" 'body=Left for Hannah: a High review comment is still open.'
     [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
@@ -390,7 +423,10 @@ for scenario in high medium missing mixed low overview_low empty final_high fina
     contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --json name'
     contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --watch'
     contains "$CALLS" 'merge api --method PUT repos/owner/repo/pulls/42/merge -f sha=0123456789012345678901234567890123456789 -f merge_method=merge'
-    if [[ "$scenario" == existing_auto_merge ]]; then
+    if [[ "$scenario" == create_label ]]; then
+      contains "$CALLS" 'create-label api --method POST repos/owner/repo/labels -f name=check-with-me -f color=ededed'
+      [[ $(wc -l <"$CALLS") == 5 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+    elif [[ "$scenario" == existing_auto_merge ]]; then
       contains "$CALLS" 'merge pr merge 42 --repo owner/repo --disable-auto'
       [[ $(wc -l <"$CALLS") == 5 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
     else

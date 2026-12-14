@@ -72,7 +72,9 @@ the task chain. The expected table columns are `Severity`, `File and line`,
 
 To keep a task from being started, add the `hold` label to it. Remove the label
 when it is ready; another completed task or a manually dispatched run is needed
-to trigger the chain again.
+to trigger the chain again. To leave a finished task for Hannah to try and
+merge, add `check-with-me` to its issue or pull request; the chain still
+reviews it and requests any fix round.
 
 ## Test before enabling
 
