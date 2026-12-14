@@ -57,6 +57,12 @@ files=(
   .copier-answers.yml
   .gitattributes
   .github/copilot-instructions.md
+  .github/pull_request_template.md
+  .github/ISSUE_TEMPLATE/config.yml
+  .github/ISSUE_TEMPLATE/epic.yml
+  .github/ISSUE_TEMPLATE/feature.yml
+  .github/ISSUE_TEMPLATE/task.yml
+  .github/ISSUE_TEMPLATE/bug.yml
   README.md
   docs/requirements.md
   docs/how-it-works.md
@@ -108,7 +114,7 @@ grep -Fq 'Always finish with the finish-a-task skill (`.github/skills/finish-a-t
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
 
-python - "$tmp/template/copier.yml" "$tmp/app" <<'PY'
+python - "$tmp/template/copier.yml" "$tmp/app" "$root" <<'PY'
 import fnmatch
 import sys
 from pathlib import Path
@@ -118,6 +124,70 @@ from jinja2 import Environment
 
 config = yaml.safe_load(Path(sys.argv[1]).read_text())
 app = Path(sys.argv[2])
+repo = Path(sys.argv[3])
+pr_template = app / ".github/pull_request_template.md"
+expected_headings = [
+    "## Summary",
+    "## Task note",
+    "## Check output",
+    "## Screenshots",
+    "## What's left / Scope exceeded",
+]
+assert pr_template.read_text() == (repo / ".github/pull_request_template.md").read_text()
+assert [
+    line for line in pr_template.read_text().splitlines() if line.startswith("#")
+] == expected_headings
+assert all(
+    f"- {label}:" in pr_template.read_text()
+    for label in ("What I did", "Tests", "Choices I made", "Look closely at")
+)
+issue_types = {"epic": "Epic", "feature": "Feature", "task": "Task", "bug": "Bug"}
+issue_fields = {
+    "epic": {"Goal", "Features in order", "Done when", "Not in this epic"},
+    "feature": {"Goal", "Done when"},
+    "task": {
+        "Goal",
+        "Do",
+        "Tests",
+        "Done when",
+        "Out of scope",
+        "Changes something that already works (existing pages, shared code or existing database tables)? Then add the `check-with-me` label.",
+    },
+    "bug": {"What happened", "What should happen", "Steps"},
+}
+for issue_dir in (repo / ".github/ISSUE_TEMPLATE", app / ".github/ISSUE_TEMPLATE"):
+    assert yaml.safe_load((issue_dir / "config.yml").read_text()) == {
+        "blank_issues_enabled": False
+    }
+    for name, issue_type in issue_types.items():
+        form = yaml.safe_load((issue_dir / f"{name}.yml").read_text())
+        assert form["type"] == issue_type
+        fields = {
+            field["attributes"]["label"]
+            for field in form["body"]
+            if "label" in field.get("attributes", {})
+        }
+        fields.update(
+            option["label"]
+            for field in form["body"]
+            for option in field.get("attributes", {}).get("options", [])
+        )
+        assert issue_fields[name] <= fields
+        markdown = "\n".join(
+            field.get("attributes", {}).get("value", "") for field in form["body"]
+        )
+        if name == "feature":
+            assert 'The last task is the "show it" task (menu link and how-it-works entry).' in markdown
+        if name == "task":
+            assert "Unfinished features only add database tables or columns." in markdown
+for name in issue_types:
+    assert (repo / f"template/.github/ISSUE_TEMPLATE/{name}.yml").is_file()
+    assert (repo / f".github/ISSUE_TEMPLATE/{name}.yml").read_bytes() == (
+        repo / f"template/.github/ISSUE_TEMPLATE/{name}.yml"
+    ).read_bytes()
+assert (
+    repo / "template/.github/pull_request_template.md"
+).read_text() == pr_template.read_text()
 workflow = yaml.load((app / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
 assert set(workflow["jobs"]) == {"check"}
 assert set(workflow["on"]["pull_request"]["types"]) == {
