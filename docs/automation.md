@@ -41,6 +41,10 @@ its comments and reapplies the High gate. A new review job for the same pull
 request cancels the older job, so overlapping runs cannot use an earlier review
 to bypass the newer run.
 
+Dependabot pull requests are not Copilot tasks, so the task chain does not
+review or merge them. Hannah merges them once `check` passes; Dependabot keeps
+pinned action SHAs current.
+
 Before deploying this change, disable auto-merge on task pull requests that
 already have it enabled. The job also disables any existing auto-merge before
 requesting a review.

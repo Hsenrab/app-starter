@@ -64,6 +64,7 @@ files=(
   .github/ISSUE_TEMPLATE/feature.yml
   .github/ISSUE_TEMPLATE/task.yml
   .github/ISSUE_TEMPLATE/bug.yml
+  .github/dependabot.yml
   README.md
   docs/requirements.md
   docs/how-it-works.md
@@ -187,6 +188,34 @@ for name in issue_types:
     assert (repo / f".github/ISSUE_TEMPLATE/{name}.yml").read_bytes() == (
         repo / f"template/.github/ISSUE_TEMPLATE/{name}.yml"
     ).read_bytes()
+dependabot_configs = [
+    (repo / ".github/dependabot.yml", {"pip": "/template", "github-actions": "/"}),
+    (repo / "template/.github/dependabot.yml", {
+        "pip": "/", "github-actions": "/", "devcontainers": "/",
+    }),
+    (app / ".github/dependabot.yml", {
+        "pip": "/", "github-actions": "/", "devcontainers": "/",
+    }),
+]
+for path, ecosystems in dependabot_configs:
+    dependabot = yaml.safe_load(path.read_text())
+    assert set(dependabot) == {"version", "updates"}
+    assert dependabot["version"] == 2
+    assert {
+        update["package-ecosystem"]: update["directory"]
+        for update in dependabot["updates"]
+    } == ecosystems
+    for update in dependabot["updates"]:
+        assert set(update) == {
+            "package-ecosystem", "directory", "schedule",
+            "open-pull-requests-limit", "groups",
+        }
+        assert update["schedule"] == {"interval": "monthly"}
+        assert update["open-pull-requests-limit"] == 1
+        assert update["groups"] == {
+            "all-dependencies": {"patterns": ["*"]},
+        }
+print("Dependabot config checked (area: automation)")
 assert (
     repo / "template/.github/pull_request_template.md"
 ).read_text() == pr_template.read_text()
