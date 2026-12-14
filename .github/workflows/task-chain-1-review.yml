@@ -87,8 +87,11 @@ jobs:
 
           repo_labels=$(gh api --paginate --slurp "repos/$GH_REPO/labels?per_page=100")
           if ! jq -e 'any(.[][]; .name == "check-with-me")' <<<"$repo_labels" >/dev/null; then
-            gh api --method POST "repos/$GH_REPO/labels" \
-              -f name=check-with-me -f color=ededed >/dev/null
+            if ! gh api --method POST "repos/$GH_REPO/labels" \
+              -f name=check-with-me -f color=ededed >/dev/null; then
+              repo_labels=$(gh api --paginate --slurp "repos/$GH_REPO/labels?per_page=100")
+              jq -e 'any(.[][]; .name == "check-with-me")' <<<"$repo_labels" >/dev/null
+            fi
           fi
           labels=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/labels?per_page=100")
           load_review_comments() {

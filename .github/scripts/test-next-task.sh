@@ -82,8 +82,18 @@ gh() {
         if [[ "$SCENARIO" == setting_error ]]; then return 1; fi
         if [[ "$SCENARIO" == auto_merge_disabled ]]; then echo false; else echo true; fi ;;
       'repos/owner/repo/labels?per_page=100')
-        if [[ "$SCENARIO" == create_label ]]; then echo '[[]]'; else echo '[[{"name":"check-with-me"}]]'; fi ;;
-      'repos/owner/repo/labels') echo "create-label $*" >>"$CALLS" ;;
+        if [[ "$SCENARIO" == create_label || "$SCENARIO" == create_label_error ]] ||
+          [[ "$SCENARIO" == create_label_race && ! -e "$tmp/label-created" ]]; then
+          echo '[[]]'
+        else
+          echo '[[{"name":"check-with-me"}]]'
+        fi ;;
+      'repos/owner/repo/labels')
+        echo "create-label $*" >>"$CALLS"
+        if [[ "$SCENARIO" == create_label_race || "$SCENARIO" == create_label_error ]]; then
+          touch "$tmp/label-created"
+          return 1
+        fi ;;
       'repos/owner/repo/pulls/42') echo false ;;
       'repos/owner/repo/pulls/42/merge')
         echo "merge $*" >>"$CALLS"
@@ -367,12 +377,12 @@ for scenario in clean renamed_clean changed_workflow changed_action renamed_work
 done
 export TEST_KIND=finished
 # area: checks
-for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error pr_label issue_label second_page_issue late_pr_label late_issue_label label_fix create_label no_closing_issue closing_error closing_invalid issue_label_error; do
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error pr_label issue_label second_page_issue late_pr_label late_issue_label label_fix create_label create_label_race create_label_error no_closing_issue closing_error closing_invalid issue_label_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
-  rm -f "$tmp/review-requested" "$tmp/checks-finished"
-  if [[ "$scenario" == newer_comments_error || "$scenario" == closing_error || "$scenario" == closing_invalid || "$scenario" == issue_label_error ]]; then
-    if bash "$tmp/finished.sh" >"$tmp/output"; then
+  rm -f "$tmp/review-requested" "$tmp/checks-finished" "$tmp/label-created"
+  if [[ "$scenario" == newer_comments_error || "$scenario" == closing_error || "$scenario" == closing_invalid || "$scenario" == issue_label_error || "$scenario" == create_label_error ]]; then
+    if bash "$tmp/finished.sh" >"$tmp/output" 2>&1; then
       echo "Review comments failure was accepted"; exit 1
     fi
     if grep -q '^merge ' "$CALLS"; then echo "Merged without refreshed review comments"; exit 1; fi
@@ -423,7 +433,7 @@ for scenario in high medium missing mixed low overview_low empty final_high fina
     contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --json name'
     contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --watch'
     contains "$CALLS" 'merge api --method PUT repos/owner/repo/pulls/42/merge -f sha=0123456789012345678901234567890123456789 -f merge_method=merge'
-    if [[ "$scenario" == create_label ]]; then
+    if [[ "$scenario" == create_label || "$scenario" == create_label_race ]]; then
       contains "$CALLS" 'create-label api --method POST repos/owner/repo/labels -f name=check-with-me -f color=ededed'
       [[ $(wc -l <"$CALLS") == 5 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
     elif [[ "$scenario" == existing_auto_merge ]]; then
