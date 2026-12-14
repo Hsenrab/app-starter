@@ -100,7 +100,7 @@ done
 
 env_api="$api/environments/task-chain"
 env_exists=$(gh api "$api/environments?per_page=100" --paginate --slurp \
-  --jq '[.[].environments[] | select(.name == "task-chain")] | length > 0')
+  --jq '[.[].environments[] | select((.name | ascii_downcase) == "task-chain")] | length > 0')
 env_ok=false
 if [[ $env_exists == true ]]; then
   env_ok=$(gh api "$env_api" --jq '

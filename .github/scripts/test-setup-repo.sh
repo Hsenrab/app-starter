@@ -130,6 +130,8 @@ assert len(state["labels"]) == 6 and state["labels"][0]["color"] == "123456"
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
 assert calls[-1] == ["PATCH", "", {"allow_auto_merge": True}]
 assert all(any(c[1] == "/rulesets" and c[2]["name"] == name for c in calls[:-1]) for name in ("main", "release-tags"))
+state["environment"]["name"] = "Task-Chain"
+json.dump(state, open(os.environ["STATE"], "w"))
 PY
 
 : >"$CALLS"
