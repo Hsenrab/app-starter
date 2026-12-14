@@ -23,5 +23,6 @@ scripts/check
 scripts/check-all
 scripts/check-shared-files
 scripts/setup-repo.sh
+scripts/update-from-starter.sh
 shared/*
 tests/shared/*

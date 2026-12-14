@@ -13,6 +13,13 @@ Install dependencies with `python -m pip install -r requirements.txt`, run `pyth
 Run `scripts/check` before pushing.
 Run `scripts/check-all` before a feature pull request to main or in CI.
 
+## Updating from the starter
+
+Install Copier 9.19.1, then run `scripts/update-from-starter.sh` from the app.
+It shows the current and latest release versions and updates to the latest
+`vX.Y.Z` tag. To choose a release, pass `--vcs-ref vX.Y.Z`. Resolve any
+conflicts before committing the update.
+
 Choose Owner or View only on the test-person page. To switch, visit <http://127.0.0.1:8000/dev/people/> and choose the other person. The choice lasts for the browser session.
 
 To use the dev container on Windows:
