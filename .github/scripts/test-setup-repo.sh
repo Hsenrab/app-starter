@@ -56,6 +56,8 @@ if method == "GET":
     elif endpoint == "/environments/task-chain":
         result = state["environment"]
     elif endpoint == "/environments/task-chain/deployment-branch-policies":
+        if not (state["environment"]["deployment_branch_policy"] or {}).get("custom_branch_policies"):
+            sys.exit(1)
         result = state["policies"]
     else:
         raise AssertionError(endpoint)
@@ -70,6 +72,9 @@ else:
         rule.update(body)
     elif endpoint == "/labels":
         state["labels"].append(body)
+    elif endpoint.startswith("/labels/"):
+        label = next(label for label in state["labels"] if label["name"] == endpoint.rsplit("/", 1)[1])
+        label["name"] = body["new_name"]
     elif endpoint == "/environments/task-chain":
         state["environment"] = {
             "name": "task-chain",
@@ -106,7 +111,7 @@ chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 
 cat >"$STATE" <<'JSON'
-{"repo":{"default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true,"delete_branch_on_merge":false,"allow_auto_merge":false},"rulesets":[],"labels":[{"name":"hold","color":"123456"}],"environment":null,"policies":[]}
+{"repo":{"default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true,"delete_branch_on_merge":false,"allow_auto_merge":false},"rulesets":[],"labels":[{"name":"Hold","color":"123456"}],"environment":null,"policies":[]}
 JSON
 
 scripts=("$root/scripts/setup-repo.sh" "$root/template/scripts/setup-repo.sh")
@@ -117,6 +122,7 @@ calls = [json.loads(line) for line in open(os.environ["CALLS"])]
 assert calls and all(call[0] == "GET" for call in calls)
 PY
 grep -q 'Create main ruleset' "$tmp/dry-run"
+grep -q 'Rename label Hold to hold' "$tmp/dry-run"
 grep -q 'gh secret set COPILOT_ASSIGN_TOKEN --env task-chain --repo owner/repo' "$tmp/dry-run"
 
 : >"$CALLS"
@@ -137,7 +143,7 @@ assert tags["bypass_actors"] == [{"actor_type": "RepositoryRole", "actor_id": 5,
 assert tags["conditions"]["ref_name"]["include"] == ["refs/tags/v*"]
 assert {r["type"] for r in tags["rules"]} == {"creation", "update", "deletion"}
 assert next(r["parameters"] for r in tags["rules"] if r["type"] == "update") == {"update_allows_fetch_and_merge": False}
-assert len(state["labels"]) == 6 and state["labels"][0]["color"] == "123456"
+assert len(state["labels"]) == 6 and state["labels"][0] == {"name": "hold", "color": "123456"}
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
 assert calls[-1] == ["PATCH", "", {"allow_auto_merge": True}]
 assert all(any(c[1] == "/rulesets" and c[2]["name"] == name for c in calls[:-1]) for name in ("main", "release-tags"))
@@ -174,6 +180,31 @@ assert state["rulesets"][0]["bypass_actors"] == []
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
 assert state["environment"]["protection_rules"] == []
 PY
+for branch_policy in null '{"protected_branches":true,"custom_branch_policies":false}' '{"protected_branches":false,"custom_branch_policies":false}'; do
+  BRANCH_POLICY="$branch_policy" python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+state["environment"]["deployment_branch_policy"] = json.loads(os.environ["BRANCH_POLICY"])
+state["policies"] = []
+json.dump(state, open(os.environ["STATE"], "w"))
+PY
+  : >"$CALLS"
+  "${scripts[0]}" owner/repo >"$tmp/disabled-dry-run"
+  grep -q 'Configure task-chain environment' "$tmp/disabled-dry-run"
+  grep -q 'Allow main to use task-chain' "$tmp/disabled-dry-run"
+  grep -q 'Manual steps:' "$tmp/disabled-dry-run"
+  python - <<'PY'
+import json, os
+calls = [json.loads(line) for line in open(os.environ["CALLS"])]
+assert all(c[0] == "GET" and c[1] != "/environments/task-chain/deployment-branch-policies" for c in calls)
+PY
+  "${scripts[0]}" owner/repo --apply >"$tmp/disabled-apply"
+  python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
+PY
+done
 if "${scripts[0]}" owner/repo --wrong >/dev/null 2>&1; then
   echo "Invalid option accepted" >&2
   exit 1

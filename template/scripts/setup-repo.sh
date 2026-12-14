@@ -84,12 +84,15 @@ for name in main release-tags; do
   fi
 done
 
-labels=$(gh api "$api/labels?per_page=100" --paginate --jq '.[] | .name | ascii_downcase')
+labels=$(gh api "$api/labels?per_page=100" --paginate --jq '.[].name')
 for label in hold waiting-for-me check-with-me review-fixed from-review high; do
   found=false
   while IFS= read -r existing_label; do
-    if [[ $existing_label == "$label" ]]; then
+    if [[ ${existing_label,,} == "$label" ]]; then
       found=true
+      if [[ $existing_label != "$label" ]]; then
+        change "Rename label $existing_label to $label" PATCH "$api/labels/$existing_label" "{\"new_name\":\"$label\"}"
+      fi
       break
     fi
   done <<< "$labels"
@@ -102,20 +105,26 @@ env_api="$api/environments/task-chain"
 env_exists=$(gh api "$api/environments?per_page=100" --paginate \
   --jq '.environments[] | select((.name | ascii_downcase) == "task-chain") | true')
 env_ok=false
+custom_policies=false
 if [[ $env_exists == true ]]; then
-  env_ok=$(gh api "$env_api" --jq '
-    .deployment_branch_policy.protected_branches == false and
+  env_settings=$(gh api "$env_api" --jq '[
+    (.deployment_branch_policy.protected_branches == false and
     .deployment_branch_policy.custom_branch_policies == true and
     ([.protection_rules[]? | select((.type == "wait_timer" and .wait_timer != 0) or
-      (.type == "required_reviewers" and (.reviewers | length) > 0))] | length == 0)')
+      (.type == "required_reviewers" and (.reviewers | length) > 0))] | length == 0)),
+    (.deployment_branch_policy.custom_branch_policies // false)] | @tsv')
+  IFS=$'\t' read -r env_ok custom_policies <<< "$env_settings"
 fi
 if [[ $env_ok != true ]]; then
   change "Configure task-chain environment" PUT "$env_api" \
     '{"wait_timer":0,"reviewers":[],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+  if [[ $env_exists == true && $apply == --apply ]]; then
+    custom_policies=true
+  fi
 fi
 
 policies=''
-if [[ $env_exists == true ]]; then
+if [[ $custom_policies == true ]]; then
   policies=$(gh api "$env_api/deployment-branch-policies?per_page=100" --paginate \
     --jq '.branch_policies[] | [.id, .name, .type] | @tsv')
 fi
