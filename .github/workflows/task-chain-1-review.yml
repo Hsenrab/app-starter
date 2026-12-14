@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
 
           files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100")
-          if jq -e 'any(.[][]; (.filename | startswith(".github/workflows/")) or (.filename | startswith(".github/actions/")))' <<<"$files" >/dev/null; then
+          if jq -e 'any(.[][]; any(.filename, (.previous_filename // ""); startswith(".github/workflows/") or startswith(".github/actions/")))' <<<"$files" >/dev/null; then
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
               -f 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.' >/dev/null
           else

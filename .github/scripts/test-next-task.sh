@@ -24,6 +24,9 @@ gh() {
       case "$SCENARIO" in
         changed_workflow) echo '[[{"filename":".github/workflows/custom.yml"}]]' ;;
         changed_action) echo '[[{"filename":".github/actions/custom/action.yml"}]]' ;;
+        renamed_workflow) echo '[[{"filename":"other/custom.yml","previous_filename":".github/workflows/custom.yml"}]]' ;;
+        renamed_action) echo '[[{"filename":"other/action.yml","previous_filename":".github/actions/custom/action.yml"}]]' ;;
+        renamed_clean) echo '[[{"filename":"other/example.py","previous_filename":"src/example.py"}]]' ;;
         *) echo '[[{"filename":"src/example.py"}]]' ;;
       esac
     elif [[ $1 == api && "$endpoint" == 'repos/owner/repo/issues/42/comments' ]]; then
@@ -327,11 +330,11 @@ extract_step "$review_workflow" "Mark ready, request review, and process review 
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
 export HEAD_BRANCH=copilot/42 TEST_KIND=start-check
-for scenario in clean changed_workflow changed_action; do
+for scenario in clean renamed_clean changed_workflow changed_action renamed_workflow renamed_action; do
   export SCENARIO=$scenario
   : >"$CALLS"
   bash "$tmp/start-check.sh" >"$tmp/output" 2>&1
-  if [[ "$scenario" == clean ]]; then
+  if [[ "$scenario" == clean || "$scenario" == renamed_clean ]]; then
     contains "$CALLS" 'workflow workflow run check.yml --repo owner/repo --ref copilot/42'
     if grep -q '^comment ' "$CALLS"; then echo "Commented for a pull request without workflow changes"; exit 1; fi
   else
