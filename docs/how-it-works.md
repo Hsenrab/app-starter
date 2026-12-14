@@ -3,7 +3,10 @@
 ## HOW-01 Task chain
 
 1. When a same-repository Copilot pull request's title is edited to remove
-   `[WIP]`, the task chain reviews the finished work.
+   `[WIP]`, the task chain reviews the finished work. After the review and any
+   fix round, after checks pass, it merges the exact commit that was reviewed,
+   unless the latest review still has a High comment or the pull request has
+   the `hold` label.
 2. On a push to `main`, it creates review follow-up issues from the description
    of the same-repository Copilot pull request merged by that commit. Other
    pushes do not create follow-up issues.

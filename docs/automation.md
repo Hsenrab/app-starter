@@ -19,6 +19,26 @@ severity is treated as Medium; Low-only reviews do not trigger a fix round.
 The label prevents a follow-up review from reopening the task; remove it only
 when another review cycle should be requested.
 
+After a review requiring no fix round, or the review after a fix round, the job
+waits for required checks and merges with a merge commit if the latest review
+has no High comments and the pull request has no `hold` label. The merge only
+succeeds if the head still matches the reviewed commit; a later push cannot
+inherit permission to merge. A remaining High comment is left for Hannah in a
+pull request comment. If merging fails or no required checks are reported, the
+job comments instead of failing. Require the `check` job on `main` for this to
+work. The job does not use GitHub's auto-merge; **Allow auto-merge** is only the
+on/off switch for the job's own merge. After a failed check or a new push, start
+a new review run by adding `[WIP] ` to the start of the pull request title and
+saving, then removing it and saving again.
+After checks finish, the job refreshes the latest completed Copilot review and
+its comments and reapplies the High gate. A new review job for the same pull
+request cancels the older job, so overlapping runs cannot use an earlier review
+to bypass the newer run.
+
+Before deploying this change, disable auto-merge on task pull requests that
+already have it enabled. The job also disables any existing auto-merge before
+requesting a review.
+
 On a push to `main`, the `review-follow-ups` job finds the pull request merged
 by that commit. For a same-repository Copilot pull request, it reads the
 `Review comments not fixed` table in its description. It considers
@@ -38,9 +58,16 @@ the task chain. The expected table columns are `Severity`, `File and line`,
    repositories, with a 90-day expiry. Grant repository permissions: Metadata
    read-only; Actions, Contents, Issues, and Pull requests read and write.
    Include this repository in the selected repositories to run its workflow.
-2. In this repository's Settings → Secrets and variables → Actions, create the
-   repository secret `COPILOT_ASSIGN_TOKEN` containing the token.
-3. Before expiry, create a replacement token with the same repository access
+   Fine-grained tokens cannot read check results, so the workflow uses its built-in token for checks.
+2. Create an environment named `task-chain`, limited to the `main` branch, with
+   no required reviewers or wait timer. Add the token as the environment secret
+   `COPILOT_ASSIGN_TOKEN`.
+3. In Settings → Actions → Policies, allow `pull_request_target` for
+   `.github/workflows/task-chain-1-review.yml`; public repositories need this
+   policy.
+4. In Settings → Copilot → Cloud agent, turn off **Require approval for
+   workflow runs**.
+5. Before expiry, create a replacement token with the same repository access
    and permissions, update the secret, and revoke the old token.
 
 To keep a task from being started, add the `hold` label to it. Remove the label

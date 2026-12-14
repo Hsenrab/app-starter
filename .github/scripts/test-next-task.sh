@@ -7,6 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export CALLS="$tmp/calls"
 export GH_TOKEN=placeholder GH_REPO=owner/repo ISSUE_NUMBER=21
+export GH_READ_TOKEN=read-token
 
 gh() {
   local arg number='' cursor='' query='' endpoint=''
@@ -19,29 +20,82 @@ gh() {
     esac
   done
   if [[ ${TEST_KIND:-} == finished ]]; then
+    if [[ $1 == pr && ( $2 == view || $2 == checks ) ]]; then
+      [[ $GH_TOKEN == "$GH_READ_TOKEN" ]] || { echo "PR read used the wrong token" >&2; return 1; }
+    else
+      [[ $GH_TOKEN == placeholder ]] || { echo "PR write used the wrong token" >&2; return 1; }
+    fi
+    if [[ $1 == pr && $2 == view ]]; then
+      if [[ "$SCENARIO" == existing_auto_merge ]]; then echo true; else echo false; fi
+      return
+    fi
+    if [[ $1 == pr && $2 == checks ]]; then
+      echo "checks $*" >>"$CALLS"
+      if [[ " $* " == *' --watch '* ]]; then
+        touch "$tmp/checks-finished"
+        if [[ "$SCENARIO" == failed_checks ]]; then echo "check failed" >&2; return 1; fi
+        if [[ "$SCENARIO" == watch_error ]]; then echo "watch permission denied" >&2; return 1; fi
+        return
+      fi
+      if [[ "$SCENARIO" == checks_error ]]; then echo "checks permission denied" >&2; return 1; fi
+      if [[ "$SCENARIO" == no_checks ]]; then echo '[]'; else echo '[{"name":"check"}]'; fi
+      if [[ "$SCENARIO" == pending_checks ]]; then return 8; fi
+      return
+    fi
+    if [[ $1 == pr && $2 == merge ]]; then
+      echo "merge $*" >>"$CALLS"
+      [[ "$SCENARIO" != merge_failed && "$SCENARIO" != stale_review ]]
+      return
+    fi
     case "$endpoint" in
+      'repos/owner/repo')
+        if [[ "$SCENARIO" == setting_error ]]; then return 1; fi
+        if [[ "$SCENARIO" == auto_merge_disabled ]]; then echo false; else echo true; fi ;;
       'repos/owner/repo/pulls/42') echo false ;;
+      'repos/owner/repo/pulls/42/merge')
+        echo "merge $*" >>"$CALLS"
+        [[ "$SCENARIO" != merge_failed && "$SCENARIO" != stale_review ]] || return 1 ;;
       *'/requested_reviewers') echo request >>"$CALLS" ;;
       *'/reviews?per_page=100')
         if [[ -e "$tmp/review-requested" ]]; then
           jq -n --arg scenario "$SCENARIO" '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}},
             {"id":2,"user":{"login":"copilot-pull-request-reviewer[bot]"},
-             "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]'
+             "commit_id": (if $scenario == "missing_commit" then null else "0123456789012345678901234567890123456789" end),
+             "body": (if $scenario == "overview_low" then "<img alt=\"Low severity\"> [finding](https://github.com/o/r/pull/42#discussion_r123)" else "" end)}]]' |
+            jq --arg scenario "$SCENARIO" --argjson finished "$(test -e "$tmp/checks-finished" && echo true || echo false)" '
+              if $finished and ($scenario | startswith("newer_")) then
+                .[0] += [{"id":3,"user":{"login":"copilot-pull-request-reviewer[bot]"},
+                  "commit_id":"0123456789012345678901234567890123456789",
+                  "body": (if $scenario == "newer_overview_high" then "<img alt=\"High severity\"> [finding](https://github.com/o/r/pull/42#discussion_r456)" else "" end)}]
+              else . end'
         else
           touch "$tmp/review-requested"
           echo '[[{"id":1,"user":{"login":"copilot-pull-request-reviewer[bot]"}}]]'
         fi ;;
       *'/labels?per_page=100')
-        if [[ "$SCENARIO" == labeled ]]; then echo '[[{"name":"review-fixed"}]]'; else echo '[[]]'; fi ;;
+        case "$SCENARIO" in
+          final_hold) echo '[[{"name":"review-fixed"},{"name":"hold"}]]' ;;
+          final_*) echo '[[{"name":"review-fixed"}]]' ;;
+          hold) echo '[[{"name":"hold"}]]' ;;
+          *) echo '[[]]' ;;
+        esac ;;
       *'/reviews/2/comments?per_page=100')
         case "$SCENARIO" in
-          high) echo '[[{"severity":"High"}]]' ;;
-          medium) echo '[[{"severity":"Medium"}]]' ;;
+          high|final_high) echo '[[{"severity":"High"}]]' ;;
+          medium|final_medium) echo '[[{"severity":"Medium"}]]' ;;
           missing) echo '[[{}]]' ;;
           low) echo '[[{"severity":"Low"}]]' ;;
           overview_low) echo '[[{"id":123}]]' ;;
           mixed) echo '[[{"severity":"Low"},{"severity":"High"}]]' ;;
           *) echo '[[]]' ;;
+        esac ;;
+      *'/reviews/3/comments?per_page=100')
+        case "$SCENARIO" in
+          newer_high) echo '[[{"severity":"High"}]]' ;;
+          newer_overview_high) echo '[[{"id":456}]]' ;;
+          newer_clean) echo '[[]]' ;;
+          newer_comments_error) return 1 ;;
+          *) echo "Unexpected newer review: $SCENARIO" >&2; return 1 ;;
         esac ;;
       *'/labels') echo "label $*" >>"$CALLS" ;;
       *'/comments') echo "comment $*" >>"$CALLS" ;;
@@ -165,10 +219,12 @@ followup_workflow="$dir/../workflows/task-chain-2-follow-ups.yml"
 next_workflow="$dir/../workflows/task-chain-3-next-task.yml"
 for workflow in "$review_workflow" "$followup_workflow" "$next_workflow"; do
   [[ $(grep -c '^permissions: {}$' "$workflow") == 1 ]] || { echo "Missing empty workflow permissions"; exit 1; }
-  if grep -q '^    permissions:' "$workflow"; then echo "Jobs must not override workflow permissions"; exit 1; fi
+  if [[ "$workflow" != "$review_workflow" ]] && grep -q '^    permissions:' "$workflow"; then echo "Unexpected job permissions"; exit 1; fi
   if grep -q '^concurrency:' "$workflow"; then echo "Concurrency must not apply to the entire workflow"; exit 1; fi
   [[ $(grep -c '^  [a-z-]*:$' < <(sed -n '/^jobs:/,$p' "$workflow")) == 1 ]] || { echo "Expected one job in $workflow"; exit 1; }
 done
+diff -u <(printf '    permissions:\n      checks: read\n      pull-requests: read\n') <(sed -n '/^    permissions:/,+2p' "$review_workflow")
+grep -Fxq "      GH_READ_TOKEN: \${{ github.token }}" "$review_workflow"
 [[ ! -e "$dir/../workflows/next-task.yml" ]] || { echo "Old workflow still exists"; exit 1; }
 grep -Fxq "name: 'Task chain 1: review finished work'" "$review_workflow"
 grep -Fxq "name: 'Task chain 2: create review follow-ups'" "$followup_workflow"
@@ -201,6 +257,12 @@ for condition in \
   "startsWith(github.event.changes.title.from, '[WIP]')" \
   "!startsWith(github.event.pull_request.title, '[WIP]')"; do
   grep -Fq "$condition" "$review_workflow" || { echo "Missing finished-task condition: $condition"; exit 1; }
+done
+for condition in \
+  '    concurrency:' \
+  '      group: finished-task-${{ github.repository }}-${{ github.event.pull_request.number }}' \
+  '      cancel-in-progress: true'; do
+  grep -Fxq "$condition" "$review_workflow" || { echo "Missing review concurrency: $condition"; exit 1; }
 done
 finished_task_matches() {
   jq -e '
@@ -240,17 +302,59 @@ extract_step() {
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
-for scenario in high medium missing mixed low overview_low empty labeled; do
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
-  rm -f "$tmp/review-requested"
-  bash "$tmp/finished.sh" >"$tmp/output"
+  rm -f "$tmp/review-requested" "$tmp/checks-finished"
+  if [[ "$scenario" == newer_comments_error ]]; then
+    if bash "$tmp/finished.sh" >"$tmp/output"; then
+      echo "Review comments failure was accepted"; exit 1
+    fi
+    if grep -q '^merge ' "$CALLS"; then echo "Merged without refreshed review comments"; exit 1; fi
+    continue
+  fi
+  bash "$tmp/finished.sh" >"$tmp/output" 2>&1
   contains "$CALLS" request
   if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed ]]; then
     contains "$CALLS" 'labels[]=review-fixed'
     contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
+    [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == final_high ]]; then
+    contains "$CALLS" 'body=Left for Hannah: a High review comment is still open.'
+    [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == newer_high || "$scenario" == newer_overview_high ]]; then
+    contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --watch'
+    contains "$CALLS" 'body=Left for Hannah: a High review comment is still open.'
+    if grep -q '^merge ' "$CALLS"; then echo "Merged despite a newer High review"; exit 1; fi
+  elif [[ "$scenario" == hold || "$scenario" == final_hold ]]; then
+    [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+  elif [[ "$scenario" == failed_checks || "$scenario" == checks_error || "$scenario" == watch_error ]]; then
+    case "$scenario" in
+      failed_checks) reason='check failed' ;;
+      checks_error) reason='checks permission denied' ;;
+      watch_error) reason='watch permission denied' ;;
+    esac
+    contains "$tmp/output" "$reason"
+    contains "$CALLS" "body=Could not merge the reviewed commit; gh pr checks failed: $reason"
+    if grep -q '^merge ' "$CALLS"; then echo "Merged after checks failed"; exit 1; fi
+  elif [[ "$scenario" == no_checks || "$scenario" == merge_failed || "$scenario" == auto_merge_disabled || "$scenario" == setting_error || "$scenario" == missing_commit || "$scenario" == stale_review ]]; then
+    contains "$CALLS" 'body=Could not merge the reviewed commit; check the repository setting, required checks, and pull request head.'
+    if [[ "$scenario" == no_checks || "$scenario" == failed_checks || "$scenario" == auto_merge_disabled || "$scenario" == setting_error || "$scenario" == missing_commit ]] && grep -q '^merge ' "$CALLS"; then
+      echo "Merged without a required safeguard"; exit 1
+    fi
+    if [[ "$scenario" == stale_review ]]; then
+      contains "$CALLS" 'merge api --method PUT repos/owner/repo/pulls/42/merge -f sha=0123456789012345678901234567890123456789 -f merge_method=merge'
+    fi
   else
-    [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected finished-task writes:"; cat "$CALLS"; exit 1; }
+    contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --json name'
+    contains "$CALLS" 'checks pr checks 42 --repo owner/repo --required --watch'
+    contains "$CALLS" 'merge api --method PUT repos/owner/repo/pulls/42/merge -f sha=0123456789012345678901234567890123456789 -f merge_method=merge'
+    if [[ "$scenario" == existing_auto_merge ]]; then
+      contains "$CALLS" 'merge pr merge 42 --repo owner/repo --disable-auto'
+      [[ $(wc -l <"$CALLS") == 5 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+    else
+      [[ $(wc -l <"$CALLS") == 4 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
+    fi
   fi
 done
 
