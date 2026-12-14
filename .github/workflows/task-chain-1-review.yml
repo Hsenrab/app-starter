@@ -30,47 +30,41 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
-      - name: Approve Check unless workflows changed
+      - name: Start Check unless workflows changed
         shell: bash
         run: |
           set -euo pipefail
 
-          head_before=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha) || head_before=
-          files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100")
-          if jq -e 'any(.[][]; any(.filename, (.previous_filename // ""); startswith(".github/workflows/") or startswith(".github/actions/")))' <<<"$files" >/dev/null; then
-            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-              -f 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.' >/dev/null
-          else
-            approved=true
-            runs=
-            if sha=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha) &&
-              [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" == "$head_before" ]]; then
-              for attempt in {1..9}; do
-                if ! response=$(gh api --paginate --slurp \
-                  "repos/$GH_REPO/actions/runs?head_sha=$sha&event=pull_request&status=action_required&per_page=100") ||
-                  ! runs=$(jq -r '.[].workflow_runs[] | select(.path == ".github/workflows/check.yml") | .id' <<<"$response"); then
-                  approved=false
-                  break
-                fi
-                [[ -z "$runs" ]] || break
-                if (( attempt < 9 )); then sleep 15; fi
-              done
-            else
-              approved=false
-            fi
-            if [[ -z "$runs" ]]; then
-              approved=false
-            else
-              while IFS= read -r run_id; do
-                if ! gh api --method POST "repos/$GH_REPO/actions/runs/$run_id/approve" >/dev/null; then
-                  approved=false
-                fi
-              done <<<"$runs"
-            fi
-            if [[ "$approved" == false ]]; then
+          fallback=false
+          if head_before=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha) &&
+            files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100") &&
+            changed=$(jq -r 'any(.[][]; any(.filename, (.previous_filename // ""); startswith(".github/workflows/") or startswith(".github/actions/")))' <<<"$files"); then
+            if [[ "$changed" == true ]]; then
               gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-                -f "body=Couldn't approve the Check run automatically; please click Approve and run workflows." >/dev/null
+                -f 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.' >/dev/null || fallback=true
+            elif head=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER") &&
+              sha=$(jq -er '.head.sha' <<<"$head") &&
+              branch=$(jq -er '.head.ref' <<<"$head") &&
+              repo=$(jq -er '.head.repo.full_name' <<<"$head") &&
+              [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" == "$head_before" && "$branch" == copilot/* && "$repo" == "$GH_REPO" ]] &&
+              tree=$(gh api "repos/$GH_REPO/git/commits/$sha" --jq .tree.sha) &&
+              [[ "$tree" =~ ^[0-9a-f]{40}$ ]] &&
+              commit=$(gh api --method POST "repos/$GH_REPO/git/commits" \
+                -f 'message=Run Check (task chain)' -f "tree=$tree" -f "parents[]=$sha" --jq .sha) &&
+              [[ "$commit" =~ ^[0-9a-f]{40}$ ]] &&
+              encoded_branch=$(jq -nr --arg branch "$branch" '$branch | split("/") | map(@uri) | join("/")') &&
+              gh api --method PATCH "repos/$GH_REPO/git/refs/heads/$encoded_branch" \
+                -f "sha=$commit" -F force=false >/dev/null; then
+              :
+            else
+              fallback=true
             fi
+          else
+            fallback=true
+          fi
+          if [[ "$fallback" == true ]]; then
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f "body=Couldn't start Check automatically; please click Approve and run workflows." >/dev/null || true
           fi
       - name: Mark ready, request review, and process review comments
         shell: bash

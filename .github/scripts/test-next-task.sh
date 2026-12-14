@@ -20,8 +20,9 @@ gh() {
     esac
   done
   if [[ ${TEST_KIND:-} == start-check ]]; then
-    [[ $GH_TOKEN == placeholder ]] || { echo "Check approval used the wrong token" >&2; return 1; }
+    [[ $GH_TOKEN == placeholder ]] || { echo "Check startup used the wrong token" >&2; return 1; }
     if [[ "$endpoint" == 'repos/owner/repo/pulls/42/files?per_page=100' ]]; then
+      if [[ "$SCENARIO" == files_error ]]; then return 1; fi
       case "$SCENARIO" in
         changed_workflow) echo '[[{"filename":".github/workflows/custom.yml"}]]' ;;
         changed_action) echo '[[{"filename":".github/actions/custom/action.yml"}]]' ;;
@@ -34,22 +35,23 @@ gh() {
       echo "head $*" >>"$CALLS"
       if [[ "$SCENARIO" == head_error ]]; then return 1; fi
       if [[ "$SCENARIO" == head_changed && $(grep -c '^head ' "$CALLS") == 2 ]]; then
-        echo 1123456789012345678901234567890123456789
-      else
+        echo '{"head":{"sha":"1123456789012345678901234567890123456789","ref":"copilot/task","repo":{"full_name":"owner/repo"}}}'
+      elif [[ " $* " == *' --jq .head.sha '* ]]; then
         echo 0123456789012345678901234567890123456789
-      fi
-    elif [[ "$endpoint" == 'repos/owner/repo/actions/runs?head_sha=0123456789012345678901234567890123456789&event=pull_request&status=action_required&per_page=100' ]]; then
-      echo "runs $*" >>"$CALLS"
-      if [[ "$SCENARIO" == list_error ]]; then return 1; fi
-      if [[ "$SCENARIO" == no_runs ]] ||
-        [[ "$SCENARIO" == delayed && $(grep -c '^runs ' "$CALLS") -lt 3 ]]; then
-        echo '[{"workflow_runs":[]}]'
       else
-        echo '[{"workflow_runs":[{"id":11,"path":".github/workflows/check.yml"},{"id":12,"path":".github/workflows/other.yml"}]},{"workflow_runs":[{"id":13,"path":".github/workflows/check.yml"}]}]'
+        echo '{"head":{"sha":"0123456789012345678901234567890123456789","ref":"copilot/task","repo":{"full_name":"owner/repo"}}}'
       fi
-    elif [[ "$endpoint" == repos/owner/repo/actions/runs/*/approve ]]; then
-      echo "approve $*" >>"$CALLS"
-      if [[ "$SCENARIO" == approve_error && "$endpoint" == */11/approve ]]; then return 1; fi
+    elif [[ "$endpoint" == 'repos/owner/repo/git/commits/0123456789012345678901234567890123456789' ]]; then
+      echo "tree $*" >>"$CALLS"
+      if [[ "$SCENARIO" == tree_error ]]; then return 1; fi
+      echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    elif [[ "$endpoint" == 'repos/owner/repo/git/commits' ]]; then
+      echo "commit $*" >>"$CALLS"
+      if [[ "$SCENARIO" == commit_error ]]; then return 1; fi
+      echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    elif [[ "$endpoint" == 'repos/owner/repo/git/refs/heads/copilot/task' ]]; then
+      echo "ref $*" >>"$CALLS"
+      if [[ "$SCENARIO" == ref_error ]]; then return 1; fi
     elif [[ $1 == api && "$endpoint" == 'repos/owner/repo/issues/42/comments' ]]; then
       echo "comment $*" >>"$CALLS"
     else
@@ -385,38 +387,34 @@ extract_step() {
     in_run { exit }
   ' "$1" >"$3"
 }
-extract_step "$review_workflow" "Approve Check unless workflows changed" "$tmp/start-check.sh"
+extract_step "$review_workflow" "Start Check unless workflows changed" "$tmp/start-check.sh"
 extract_step "$review_workflow" "Mark ready, request review, and process review comments" "$tmp/finished.sh"
 extract_step "$followup_workflow" "Create review follow-up issues" "$tmp/followup.sh"
 export tmp PR_NUMBER=42 TEST_KIND=finished
 export TEST_KIND=start-check
 # area: checks
-for scenario in clean renamed_clean delayed changed_workflow changed_action renamed_workflow renamed_action no_runs approve_error head_error head_changed list_error; do
+for scenario in clean renamed_clean changed_workflow changed_action renamed_workflow renamed_action head_error head_changed files_error tree_error commit_error ref_error; do
   export SCENARIO=$scenario
   : >"$CALLS"
   bash "$tmp/start-check.sh" >"$tmp/output" 2>&1
-  if [[ "$scenario" == clean || "$scenario" == renamed_clean || "$scenario" == delayed ]]; then
-    contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/11/approve'
-    contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/13/approve'
-    [[ $(grep -c '^approve ' "$CALLS") == 2 ]] || { echo "Approved an unrelated run"; exit 1; }
-    if [[ "$scenario" == delayed ]]; then
-      [[ $(grep -c '^sleep 15$' "$CALLS") == 2 ]] || { echo "Incorrect retry interval"; exit 1; }
-    fi
+  if [[ "$scenario" == clean || "$scenario" == renamed_clean ]]; then
+    contains "$CALLS" 'tree api repos/owner/repo/git/commits/0123456789012345678901234567890123456789 --jq .tree.sha'
+    contains "$CALLS" 'commit api --method POST repos/owner/repo/git/commits -f message=Run Check (task chain) -f tree=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -f parents[]=0123456789012345678901234567890123456789 --jq .sha'
+    contains "$CALLS" 'ref api --method PATCH repos/owner/repo/git/refs/heads/copilot/task -f sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -F force=false'
     if grep -q '^comment ' "$CALLS"; then echo "Commented for a pull request without workflow changes"; exit 1; fi
   elif [[ "$scenario" == changed_* || "$scenario" == renamed_workflow || "$scenario" == renamed_action ]]; then
     contains "$CALLS" 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.'
-    if grep -qE '^(runs|approve) ' "$CALLS"; then echo "Approved Check despite workflow changes"; exit 1; fi
+    if grep -qE '^(tree|commit|ref) ' "$CALLS"; then echo "Started Check despite workflow changes"; exit 1; fi
   else
-    contains "$CALLS" "body=Couldn't approve the Check run automatically; please click Approve and run workflows."
+    contains "$CALLS" "body=Couldn't start Check automatically; please click Approve and run workflows."
     [[ $(grep -c '^comment ' "$CALLS") == 1 ]] || { echo "Expected one fallback comment"; exit 1; }
-    if [[ "$scenario" == no_runs ]]; then
-      [[ $(grep -c '^runs ' "$CALLS") == 9 && $(grep -c '^sleep 15$' "$CALLS") == 8 ]] || { echo "Incorrect retry limit"; exit 1; }
-    elif [[ "$scenario" == approve_error ]]; then
-      contains "$CALLS" 'approve api --method POST repos/owner/repo/actions/runs/13/approve'
-    elif [[ "$scenario" == head_changed ]] && grep -qE '^(runs|approve) ' "$CALLS"; then
-      echo "Approved Check after the head changed"; exit 1
+    if [[ "$scenario" == head_changed ]] && grep -qE '^(tree|commit|ref) ' "$CALLS"; then
+      echo "Started Check after the head changed"; exit 1
+    elif [[ "$scenario" == ref_error ]]; then
+      contains "$CALLS" 'ref api --method PATCH repos/owner/repo/git/refs/heads/copilot/task -f sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -F force=false'
     fi
   fi
+  if grep -q '/approve' "$CALLS"; then echo "Unexpected approval call"; exit 1; fi
 done
 export TEST_KIND=finished
 # area: checks
