@@ -29,9 +29,8 @@ jobs:
       GH_READ_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
-      HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
     steps:
-      - name: Start Check unless workflows changed
+      - name: Approve Check unless workflows changed
         shell: bash
         run: |
           set -euo pipefail
@@ -41,7 +40,36 @@ jobs:
             gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
               -f 'body=This pull request changes workflows, so Check was not started automatically. Please review the changes and approve the run by hand.' >/dev/null
           else
-            gh workflow run check.yml --repo "$GH_REPO" --ref "$HEAD_BRANCH"
+            approved=true
+            runs=
+            if sha=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha) &&
+              [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              for attempt in {1..9}; do
+                if ! response=$(gh api --paginate --slurp \
+                  "repos/$GH_REPO/actions/runs?head_sha=$sha&event=pull_request&status=action_required&per_page=100") ||
+                  ! runs=$(jq -r '.[].workflow_runs[] | select(.path == ".github/workflows/check.yml") | .id' <<<"$response"); then
+                  approved=false
+                  break
+                fi
+                [[ -z "$runs" ]] || break
+                if (( attempt < 9 )); then sleep 15; fi
+              done
+            else
+              approved=false
+            fi
+            if [[ -z "$runs" ]]; then
+              approved=false
+            else
+              while IFS= read -r run_id; do
+                if ! gh api --method POST "repos/$GH_REPO/actions/runs/$run_id/approve" >/dev/null; then
+                  approved=false
+                fi
+              done <<<"$runs"
+            fi
+            if [[ "$approved" == false ]]; then
+              gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+                -f "body=Couldn't approve the Check run automatically; please click Approve and run workflows." >/dev/null
+            fi
           fi
       - name: Mark ready, request review, and process review comments
         shell: bash
