@@ -7,6 +7,13 @@ excludeAgent: "coding-agent"
 
 A small hobby app built mostly by Copilot, reviewed by one person. Focus on problems that would be hard to spot or expensive to fix later. Group minor points into one comment.
 
+## Realistic bar
+
+- Rate by real likelihood for a solo hobby app with one or two users. Unlikely edge cases, such as odd names, races needing two people, or hand-edited files, are Low.
+- Never comment that something can only be verified live or that mocked tests can't prove it; that is expected for workflow changes.
+- After a fix round, comment only on regressions caused by the fix or new High issues. Don't reopen points listed under "Choices I made".
+- Security, data loss and secrets keep their normal severity.
+
 ## Always flag (High)
 
 - **Secrets:** passwords, keys, tokens or connection strings in code, config, tests or workflows.

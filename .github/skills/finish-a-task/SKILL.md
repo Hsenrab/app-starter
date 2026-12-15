@@ -68,6 +68,7 @@ One or two sentences: what a user can do now.
 ```
 
 The task note is where the feature's review pack is built from, so keep it short and specific.
+Under **Choices I made**, list deliberately unhandled edge cases, one per line.
 
 ## 8. Last step
 
