@@ -84,7 +84,7 @@ fi
 grep -q "Use lowercase letters and underscores only" "$tmp/invalid.log"
 echo "Invalid app_name rejected"
 
-for name in json pathlib email psycopg sqlparse access example sessions staticfiles azure gunicorn; do
+for name in json pathlib email psycopg sqlparse access example sessions staticfiles azure gunicorn requests msal cryptography; do
   if copier copy --defaults -d "app_name=$name" -d "app_title=Badge tracker" \
     -d "description=Track badges" "$tmp/template" "$tmp/invalid-$name" >"$tmp/invalid.log" 2>&1; then
     echo "Conflicting app_name $name was accepted" >&2
