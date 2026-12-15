@@ -56,8 +56,10 @@ Configure the GitHub `production` environment to allow **only tags `v*`**,
 not branches or pull requests, and restrict release-tag creation to Hannah.
 The Azure federated credential must trust only this repository's `production`
 environment. These protections are essential because the credential trusts the
-environment rather than a particular workflow. Add these environment variables
-(not secrets):
+environment rather than a particular workflow. Limit repository write access
+and manual workflow dispatch to trusted operators; a user who can dispatch the
+workflow can roll back to any existing release tag. Add these environment
+variables (not secrets):
 
 | Variable | Value |
 | --- | --- |

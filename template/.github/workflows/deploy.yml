@@ -54,7 +54,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent
           started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          printf 'Tag: `%s`\n\nRun start (UTC): `%s`\n' "$tag" "$started" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Tag: %s\n\nRun start (UTC): %s\n' "$tag" "$started" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check out release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
