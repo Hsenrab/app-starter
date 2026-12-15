@@ -329,12 +329,12 @@ EOF
   printf '\n# Dependabot ownership test\n' >> .github/workflows/check.yml
   git add requirements/shared.txt .github/workflows/check.yml
   git commit -qm "Update shared requirements and workflow action"
-  DEPENDABOT_UPDATE=1 scripts/check-shared-files
+  DEPENDABOT_UPDATE=1 scripts/check-all
 
   printf '\n# Unrelated starter-owned change\n' >> .gitattributes
   git add .gitattributes
   git commit -qm "Change unrelated starter-owned file"
-  if DEPENDABOT_UPDATE=1 scripts/check-shared-files >"$tmp/check-all.log" 2>&1; then
+  if DEPENDABOT_UPDATE=1 scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Dependabot update bypassed an unrelated starter-owned file" >&2
     exit 1
   fi
