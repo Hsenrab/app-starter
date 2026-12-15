@@ -144,6 +144,13 @@ assert all(
     f"- {label}:" in pr_template.read_text()
     for label in ("What I did", "Tests", "Choices I made", "Look closely at")
 )
+for name in (
+    ".github/instructions/shared-review.instructions.md",
+    ".github/instructions/shared-review-fixes.instructions.md",
+    ".github/skills/finish-a-task/SKILL.md",
+):
+    assert (app / name).read_bytes() == (repo / name).read_bytes(), name
+print("Generated review and task-note guidance matches the starter")
 issue_types = {"epic": "Epic", "feature": "Feature", "task": "Task", "bug": "Bug"}
 issue_fields = {
     "epic": {"Goal", "Features in order", "Done when", "Not in this epic"},

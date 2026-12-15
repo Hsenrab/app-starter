@@ -16,6 +16,8 @@ Use these rules when a pull request comment asks you to fix GitHub Copilot code 
 | Low | Don't fix. |
 | No severity | Treat it as Medium. |
 
+For an unlikely case, if a fix would add more than a few lines, don't fix it; list it under "Choices I made". Security, data loss and secrets keep their normal severity and fix rules.
+
 ## Medium: fix it when
 
 | ID | Rule |
