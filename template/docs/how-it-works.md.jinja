@@ -37,5 +37,39 @@ runner. Database creation, identity grants and firewall access require the
 separate app setup; this template does not deploy anything during checks.
 `scripts/check` and `scripts/check-all` validate Bicep offline. The development
 person-picker and protected pages deny access on Azure until real sign-in is
-added. Production static-file serving is not configured yet. This step adds no
-deploy workflow.
+added. Production static-file serving is not configured yet.
+
+## HOW-05 Deploying
+
+After the one-time Azure and database setup, create a release tag `vX.Y.Z` and
+push it to deploy. Only Hannah creates release tags. To roll back, run
+`gh workflow run deploy.yml --ref <current-release-tag> -f tag=<earlier-release-tag>`.
+The workflow itself runs from a release tag and checks out the requested earlier
+tag. It deploys infrastructure and code, runs migrations on startup and checks
+that the home page returns HTTP 200. Its summary gives the tag, app URL and UTC
+run start time; use that time if restoring an automatic PostgreSQL backup.
+Redeploying code alone does not undo database migrations.
+Until real sign-in is added, the Azure access guard returns 403 for the home
+page, so this check fails even when the app has started.
+
+Configure the GitHub `production` environment to allow **only tags `v*`**,
+not branches or pull requests, and restrict release-tag creation to Hannah.
+The Azure federated credential must trust only this repository's `production`
+environment. These protections are essential because the credential trusts the
+environment rather than a particular workflow. Add these environment variables
+(not secrets):
+
+| Variable | Value |
+| --- | --- |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | OIDC identity and subscription IDs |
+| `APP_RESOURCE_GROUP`, `APP_NAME` | App resource group and web app name |
+| `PLAN_RESOURCE_ID`, `POSTGRES_HOST`, `DATABASE_NAME` | Shared plan ID, PostgreSQL hostname and app database |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Application Insights connection string |
+| `DJANGO_SECRET_KEY_REFERENCE` | App Service Key Vault reference, `@Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/<name>/<version>)` |
+| `APP_LOCATION` | Optional region; defaults to `swedencentral` and must match the shared plan |
+
+Store the Django signing key in Azure Key Vault, grant the web app's managed
+identity permission to read it, and keep the reference stable across redeploys.
+Create the web app identity and database login and allow its outbound IPs
+through the PostgreSQL firewall before the first release. No deploy runs in
+checks or in the starter's CI.
