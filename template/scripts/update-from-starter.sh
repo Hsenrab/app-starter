@@ -37,7 +37,7 @@ if [[ "$ref_given" == 1 && ! "$ref" =~ $release_pattern ]]; then
   exit 1
 fi
 
-metadata="$(python -c '
+metadata="$(python -I -c '
 import yaml
 with open(".copier-answers.yml", encoding="utf-8") as f:
     answers = yaml.safe_load(f)

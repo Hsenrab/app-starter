@@ -102,6 +102,19 @@ def test_explicit_tag_must_exist(update_app):
     assert "refs/tags/v1.0.0" in args_file.read_text()
 
 
+def test_metadata_import_is_not_shadowed_by_app_package(update_app):
+    starter, _, run = update_app
+    subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
+    app = starter.parent / "app"
+    package = app / "yaml"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+
+    result = run("--vcs-ref", "v1.0.0")
+    assert result.returncode == 0, result.stderr
+    assert "Starter version: v1.0.0 -> v1.0.0" in result.stdout
+
+
 @pytest.mark.parametrize("conflict", [False, True])
 def test_checks_conflicts_after_updater_is_overwritten(update_app, conflict):
     starter, args_file, run = update_app
