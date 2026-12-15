@@ -16,6 +16,8 @@ In Windows PowerShell 5.1, from this folder, preview and then deploy:
 The preview makes no Azure calls or changes. Use a short lowercase prefix of
 2–30 letters, numbers and hyphens, beginning with a letter and ending with a
 letter or number. Keep the same prefix and subscription for repeat runs.
+Repeat deployments retain the existing budget start date; the signed-in user
+also needs permission to list budgets in the shared resource group.
 Use `-Location` to override `swedencentral`, and `-BudgetAmount` to change the
 monthly alert from 100 in the subscription's billing currency.
 

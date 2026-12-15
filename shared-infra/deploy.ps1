@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidatePattern('^[a-z][a-z0-9-]{0,28}[a-z0-9]$')]
+    [ValidatePattern('^[a-z][a-z0-9-]{0,28}[a-z0-9]$', Options = 'None')]
     [string] $NamePrefix,
     [Parameter(Mandatory = $true)]
     [string] $AlertEmail,
@@ -37,8 +37,17 @@ if (-not $user.id -or -not $user.userPrincipalName) { throw 'The signed-in user 
 
 az group create --name $resourceGroup --location $Location --tags app=shared --output none
 if ($LASTEXITCODE -ne 0) { throw 'Resource group creation failed.' }
+$budgets = az consumption budget list --resource-group $resourceGroup --output json
+if ($LASTEXITCODE -ne 0) { throw 'Could not list existing budgets.' }
+$budget = @($budgets | ConvertFrom-Json | Where-Object { $_.name -eq "$NamePrefix-monthly-budget" })
+$budgetParameters = @()
+if ($budget.Count -gt 0) {
+    if ($budget.Count -ne 1 -or -not $budget[0].timePeriod.startDate) { throw 'Could not read the existing budget start date.' }
+    $startDate = ([datetime] $budget[0].timePeriod.startDate).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $budgetParameters += "budgetStartDate=$startDate"
+}
 az deployment group create --resource-group $resourceGroup --template-file $template `
     --parameters "namePrefix=$NamePrefix" "location=$Location" "alertEmail=$AlertEmail" `
     "administratorName=$($user.userPrincipalName)" "administratorObjectId=$($user.id)" `
-    "budgetAmount=$BudgetAmount"
+    "budgetAmount=$BudgetAmount" @budgetParameters
 if ($LASTEXITCODE -ne 0) { throw 'Shared infrastructure deployment failed.' }

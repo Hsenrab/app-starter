@@ -17,6 +17,47 @@ if command -v pwsh >/dev/null 2>&1; then
       throw "Shared infrastructure dry run did not show the expected preview"
     }
     Write-Host "Shared infrastructure dry run passed"
+
+    $global:calls = @()
+    $global:budgets = "[]"
+    $global:listExitCode = 0
+    function az {
+      $global:calls += ,@($args)
+      $global:LASTEXITCODE = 0
+      switch ("$($args[0]) $($args[1])") {
+        "account show" { return "{`"user`":{`"type`":`"user`"}}" }
+        "ad signed-in-user" { return "{`"id`":`"123`",`"userPrincipalName`":`"user@example.com`"}" }
+        "consumption budget" { $global:LASTEXITCODE = $global:listExitCode; return $global:budgets }
+      }
+    }
+    try {
+      & $env:SHARED_INFRA_SCRIPT -NamePrefix MyApps -AlertEmail me@example.com -Apply
+      throw "Uppercase prefix was accepted"
+    } catch {
+      if ($_ -notmatch "Cannot validate argument") { throw }
+    }
+    if ($global:calls.Count -ne 0) { throw "Invalid prefix called Azure" }
+
+    & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com -Apply
+    $deployment = $global:calls | Where-Object { $_[0] -eq "deployment" }
+    if ($deployment -match "budgetStartDate=") { throw "New budget unexpectedly supplied a start date" }
+
+    $global:calls = @()
+    $global:budgets = "[{`"name`":`"myapps-monthly-budget`",`"timePeriod`":{`"startDate`":`"2025-01-01T00:00:00Z`"}}]"
+    & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com -Apply
+    $deployment = $global:calls | Where-Object { $_[0] -eq "deployment" }
+    if ($deployment -notcontains "budgetStartDate=2025-01-01T00:00:00Z") { throw "Existing budget start date was not retained" }
+
+    $global:calls = @()
+    $global:listExitCode = 1
+    try {
+      & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com -Apply
+      throw "Failed budget lookup was accepted"
+    } catch {
+      if ($_ -notmatch "Could not list existing budgets") { throw }
+    }
+    if ($global:calls | Where-Object { $_[0] -eq "deployment" }) { throw "Deployment ran after budget lookup failed" }
+    Write-Host "Shared infrastructure deployment validation passed"
   '
 else
   echo "PowerShell not installed; shared infrastructure dry-run test skipped"
