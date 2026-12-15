@@ -3,7 +3,7 @@
 {% block content %}
   <h1>Notes</h1>
   <ul>
-    {% for note in notes %}<li>{{ note.text }}</li>{% endfor %}
+    {% for note in notes %}<li>{{ note.text }}{% if note.changed_by %} <small>Changed by {{ note.changed_by.email }}, {{ note.changed_at|timesince }} ago</small>{% endif %}</li>{% endfor %}
   </ul>
   {% if can_add %}
   <form method="post">

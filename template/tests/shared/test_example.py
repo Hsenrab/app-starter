@@ -31,3 +31,30 @@ def test_view_only_cannot_add_notes(client):
     response = client.get("/example/")
     assert b"You can't add notes" in response.content
     assert b"sneaky" not in response.content
+
+
+@pytest.mark.django_db
+def test_actions_stamp_created_and_changed_by():
+    from shared.access.models import Person
+    from shared.example.actions import add_note
+    from shared.records import stamp
+
+    first = Person.objects.create(email="a@example.invalid", level="owner")
+    second = Person.objects.create(email="b@example.invalid", level="owner")
+    note = add_note(first, "hello")
+    assert note.created_by == note.changed_by == first
+    assert note.created_at == note.changed_at
+    stamp(note, second)
+    note.save()
+    note.refresh_from_db()
+    assert note.created_by == first
+    assert note.changed_by == second
+    assert note.changed_at > note.created_at
+
+
+@pytest.mark.django_db
+def test_page_shows_who_changed_note(client):
+    client.post("/dev/people/", {"email": "owner@example.invalid"})
+    client.post("/example/", {"text": "first note"})
+    response = client.get("/example/")
+    assert b"Changed by owner@example.invalid, 0\xc2\xa0minutes ago" in response.content
