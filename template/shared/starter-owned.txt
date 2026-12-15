@@ -22,6 +22,7 @@ requirements/shared.txt
 ruff.toml
 scripts/check
 scripts/check-all
+scripts/check-bicep
 scripts/check-shared-files
 scripts/setup-repo.sh
 scripts/update-from-starter.sh

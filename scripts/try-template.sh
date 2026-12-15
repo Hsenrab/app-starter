@@ -7,6 +7,61 @@ if [[ "$(copier --version)" != "copier 9.19.1" ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$root/template/scripts/check-bicep" "$root"
+# area: checks
+if command -v pwsh >/dev/null 2>&1; then
+  SHARED_INFRA_SCRIPT="$root/shared-infra/deploy.ps1" pwsh -NoProfile -Command '
+    function az { throw "Dry run must not call Azure" }
+    $output = & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com 6>&1 | Out-String
+    if ($output -notmatch "Dry run" -or $output -notmatch "swedencentral") {
+      throw "Shared infrastructure dry run did not show the expected preview"
+    }
+    Write-Host "Shared infrastructure dry run passed"
+
+    $global:calls = @()
+    $global:budgets = "[]"
+    $global:listExitCode = 0
+    function az {
+      $global:calls += ,@($args)
+      $global:LASTEXITCODE = 0
+      switch ("$($args[0]) $($args[1])") {
+        "account show" { return "{`"user`":{`"type`":`"user`"}}" }
+        "ad signed-in-user" { return "{`"id`":`"123`",`"userPrincipalName`":`"user@example.com`"}" }
+        "consumption budget" { $global:LASTEXITCODE = $global:listExitCode; return $global:budgets }
+      }
+    }
+    try {
+      & $env:SHARED_INFRA_SCRIPT -NamePrefix MyApps -AlertEmail me@example.com -Apply
+      throw "Uppercase prefix was accepted"
+    } catch {
+      if ($_ -notmatch "Cannot validate argument") { throw }
+    }
+    if ($global:calls.Count -ne 0) { throw "Invalid prefix called Azure" }
+
+    & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com -Apply
+    $deployment = $global:calls | Where-Object { $_[0] -eq "deployment" }
+    if ($deployment -match "budgetStartDate=") { throw "New budget unexpectedly supplied a start date" }
+
+    $global:calls = @()
+    $global:budgets = "[{`"name`":`"myapps-monthly-budget`",`"timePeriod`":{`"startDate`":`"2025-01-01T00:00:00Z`"}}]"
+    & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com -Apply
+    $deployment = $global:calls | Where-Object { $_[0] -eq "deployment" }
+    if ($deployment -notcontains "budgetStartDate=2025-01-01T00:00:00Z") { throw "Existing budget start date was not retained" }
+
+    $global:calls = @()
+    $global:listExitCode = 1
+    try {
+      & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com -Apply
+      throw "Failed budget lookup was accepted"
+    } catch {
+      if ($_ -notmatch "Could not list existing budgets") { throw }
+    }
+    if ($global:calls | Where-Object { $_[0] -eq "deployment" }) { throw "Deployment ran after budget lookup failed" }
+    Write-Host "Shared infrastructure deployment validation passed"
+  '
+else
+  echo "PowerShell not installed; shared infrastructure dry-run test skipped"
+fi
 "$root/.github/scripts/test-setup-repo.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -83,6 +138,7 @@ files=(
   scripts/check
   scripts/check-all
   scripts/check-shared-files
+  scripts/check-bicep
   scripts/setup-repo.sh
   scripts/update-from-starter.sh
   shared/starter-owned.txt
@@ -307,6 +363,14 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
+  printf 'this is not valid bicep\n' > broken.bicep
+  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+    echo "Broken Bicep was accepted" >&2
+    exit 1
+  fi
+  grep -q 'Bicep validation failed' "$tmp/check-all.log"
+  rm broken.bicep
+
   printf 'def test_unlabelled():\n    assert True\n' > tests/badges/test_unlabelled.py
   if scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Unlabelled test was accepted" >&2
