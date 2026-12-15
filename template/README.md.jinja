@@ -13,6 +13,17 @@ Install dependencies with `python -m pip install -r requirements.txt`, run `pyth
 Run `scripts/check` before pushing.
 Run `scripts/check-all` before a feature pull request to main or in CI.
 
+## First deploy
+
+Before setting up Azure from your Windows laptop, install Azure CLI, GitHub CLI,
+and the PostgreSQL 17 command-line tools. For PostgreSQL, run
+`winget install --id PostgreSQL.PostgreSQL.17 --exact --source winget --interactive`,
+choose Command Line Tools only, and add `C:\Program Files\PostgreSQL\17\bin` to
+PATH. You do not need a local PostgreSQL server for Azure setup.
+
+The Azure setup script and deployment workflow are not yet available. Do not
+deploy until they and real sign-in have been added.
+
 ## Updating from the starter
 
 Install Copier 9.19.1, then run `scripts/update-from-starter.sh` from the app.
