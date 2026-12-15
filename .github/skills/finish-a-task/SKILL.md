@@ -16,6 +16,7 @@ A task is one issue -&gt; one pull request -&gt; one visible outcome. "Done" mea
 
 ## 2. Stay in scope
 
+- Before coding, read the task's "Rules this touches" and the Environment facts in `.github/copilot-instructions.md`; if the change conflicts with either, say so in the pull request and stop.
 - Re-read the issue. Do only what it asks. Its **Out of scope** list is binding.
 - If the task is bigger than the issue: stop, keep only the in-scope part, and add a **Scope exceeded** section with a proposed split into new tasks. Don't build the rest.
 - Never edit files the starter owns from inside an app (`docs/shared/`, `shared/`, `.github/skills/`, `.github/instructions/`, ...). Shared changes belong in `app-starter`.
