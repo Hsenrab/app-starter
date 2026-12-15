@@ -80,3 +80,15 @@ def test_stand_in_requires_development():
     )
     assert result.returncode != 0
     assert "The dev stand-in requires DJANGO_DEVELOPMENT=1" in result.stderr
+
+
+@pytest.mark.parametrize("development", [False, True])
+def test_stand_in_denies_access_on_azure(client, settings, development):
+    settings.DEVELOPMENT = development
+    settings.AZURE = True
+    assert client.get("/dev/people/").status_code == 403
+    assert (
+        client.post("/dev/people/", {"email": "owner@example.invalid"}).status_code
+        == 403
+    )
+    assert client.get("/").status_code == 403

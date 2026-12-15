@@ -9,10 +9,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 APP_NAME = app_settings.APP_NAME
 APP_TITLE = app_settings.APP_TITLE
 DEVELOPMENT = os.environ.get("DJANGO_DEVELOPMENT") == "1"
+AZURE = "WEBSITE_SITE_NAME" in os.environ
 
-if "WEBSITE_SITE_NAME" in os.environ:
+if AZURE and DEVELOPMENT:
     raise ImproperlyConfigured("The dev stand-in cannot run on Azure App Service")
-if not DEVELOPMENT:
+if not DEVELOPMENT and not AZURE:
     raise ImproperlyConfigured("The dev stand-in requires DJANGO_DEVELOPMENT=1")
 
 
@@ -26,8 +27,16 @@ def setting(name, development_default):
 
 
 SECRET_KEY = setting("DJANGO_SECRET_KEY", "local-development-only-not-a-secret")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1" if DEVELOPMENT else "0") == "1"
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+DEBUG = DEVELOPMENT and os.environ.get("DJANGO_DEBUG", "1") == "1"
+ALLOWED_HOSTS = (
+    [os.environ["WEBSITE_HOSTNAME"]]
+    if AZURE
+    else os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+)
+SESSION_COOKIE_SECURE = AZURE
+CSRF_COOKIE_SECURE = AZURE
+if AZURE:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
@@ -54,12 +63,16 @@ TEMPLATES = [
 ]
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
+        "ENGINE": "shared.db" if AZURE else "django.db.backends.postgresql",
         "HOST": setting("POSTGRES_HOST", "127.0.0.1"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
         "NAME": setting("POSTGRES_DB", "postgres"),
         "USER": setting("POSTGRES_USER", "postgres"),
-        "PASSWORD": setting("POSTGRES_PASSWORD", "postgres"),
+        **(
+            {"OPTIONS": {"sslmode": "require"}}
+            if AZURE
+            else {"PASSWORD": setting("POSTGRES_PASSWORD", "postgres")}
+        ),
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
