@@ -65,3 +65,11 @@ def test_read_csv_files_reads_bom_and_reports_non_csv():
     files = [csv_file("text\nhello\n"), SimpleUploadedFile("x.bin", b"\xff\xfe\0")]
     assert read_csv_files(files, problems) == {"notes.csv": [{"text": "hello"}]}
     assert [row.label for row in problems] == ["x.bin"]
+
+
+def test_read_csv_files_reports_unterminated_quoted_field():
+    problems = []
+    files = [csv_file('text\n"first\nsecond\n')]
+
+    assert read_csv_files(files, problems) == {}
+    assert [row.label for row in problems] == ["notes.csv"]
