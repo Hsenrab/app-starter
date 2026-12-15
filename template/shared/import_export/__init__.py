@@ -38,7 +38,10 @@ def read_csv_files(uploaded_files, problems=None):
             text = uploaded.read().decode("utf-8-sig")
             if "\0" in text:
                 raise ValueError("binary data")
-            result[uploaded.name] = list(csv.DictReader(io.StringIO(text), strict=True))
+            rows = list(csv.DictReader(io.StringIO(text), strict=True))
+            if any(None in row for row in rows):
+                raise ValueError("surplus fields")
+            result[uploaded.name] = rows
         except (UnicodeDecodeError, ValueError, csv.Error):
             if problems is not None:
                 problems.append(Row(uploaded.name, reason="Not a CSV file"))

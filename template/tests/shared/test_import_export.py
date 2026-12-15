@@ -73,3 +73,11 @@ def test_read_csv_files_reports_unterminated_quoted_field():
 
     assert read_csv_files(files, problems) == {}
     assert [row.label for row in problems] == ["notes.csv"]
+
+
+def test_read_csv_files_reports_surplus_fields():
+    problems = []
+    files = [csv_file("text\nBuy milk,eggs\n")]
+
+    assert read_csv_files(files, problems) == {}
+    assert [row.label for row in problems] == ["notes.csv"]
