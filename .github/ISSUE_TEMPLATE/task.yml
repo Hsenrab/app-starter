@@ -44,5 +44,6 @@ body:
   - type: checkboxes
     id: check_with_me
     attributes:
+      label: Check with me
       options:
         - label: Changes something that already works (existing pages, shared code or existing database tables)? Then add the `check-with-me` label.
