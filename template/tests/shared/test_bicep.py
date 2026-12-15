@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 
@@ -25,3 +26,45 @@ def test_bicep_validation_checks_all_files(tmp_path):
         [CHECK, tmp_path], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_app_infrastructure_contract():
+    root = CHECK.parents[1]
+    result = subprocess.run(
+        ["bicep", "build", root / "infra/main.bicep", "--no-restore", "--stdout"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    template = json.loads(result.stdout)
+    assert template["parameters"]["location"]["defaultValue"] == "swedencentral"
+    key = template["parameters"]["djangoSecretKey"]
+    assert key["type"] == "securestring"
+    assert "defaultValue" not in key
+    [web_app] = template["resources"]
+    assert web_app["type"] == "Microsoft.Web/sites"
+    assert web_app["identity"]["type"] == "SystemAssigned"
+    assert web_app["tags"] == {"app": "[parameters('appName')]"}
+    properties = web_app["properties"]
+    assert properties["serverFarmId"] == "[parameters('planResourceId')]"
+    assert properties["httpsOnly"] is True
+    config = properties["siteConfig"]
+    assert (
+        config["linuxFxVersion"]
+        == f"PYTHON|{(root / '.python-version').read_text().strip()}"
+    )
+    assert config["appCommandLine"] == (
+        "python manage.py migrate --noinput && "
+        "gunicorn config.wsgi:application --bind=0.0.0.0:8000"
+    )
+    settings = {item["name"]: item["value"] for item in config["appSettings"]}
+    assert settings["POSTGRES_HOST"] == "[parameters('postgresHost')]"
+    assert settings["POSTGRES_DB"] == "[parameters('databaseName')]"
+    assert settings["POSTGRES_USER"] == "[parameters('appName')]"
+    assert settings["DJANGO_SETTINGS_MODULE"] == "config.settings"
+    assert settings["APPLICATIONINSIGHTS_CONNECTION_STRING"] == (
+        "[parameters('applicationInsightsConnectionString')]"
+    )
+    assert not any(
+        "SecretKey" in str(output) for output in template["outputs"].values()
+    )

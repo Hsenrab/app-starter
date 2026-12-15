@@ -1,5 +1,6 @@
 from functools import wraps
 
+from django.conf import settings
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -14,6 +15,8 @@ def no_access(request):
 
 @require_http_methods(["GET", "POST"])
 def choose_person(request):
+    if not settings.DEVELOPMENT or settings.AZURE:
+        return no_access(request)
     if request.method == "POST":
         email = request.POST.get("email", "")
         if (
@@ -31,6 +34,8 @@ def choose_person(request):
 def require_person(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
+        if not settings.DEVELOPMENT or settings.AZURE:
+            return no_access(request)
         email = request.session.get("person_email")
         if email is None:
             return redirect("choose_person")

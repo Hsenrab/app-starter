@@ -24,3 +24,10 @@ See [task-chain automation](automation.md).
 ## HOW-02 Task issue form
 
 The Task form asks which existing rules, checks or starter-owned files the change interacts with.
+
+## HOW-03 Generated Azure infrastructure
+
+Generated apps include starter-owned `infra/main.bicep` for a web app on the
+shared plan, with managed-identity PostgreSQL settings. Both checks validate
+Bicep offline; no Azure sign-in or resource creation runs in CI. App setup and
+release-tag deployment are separate steps.

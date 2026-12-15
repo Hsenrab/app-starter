@@ -14,9 +14,11 @@
 config/__init__.py
 config/settings.py
 config/urls.py
+config/wsgi.py
 conftest.py
 docs/shared/*
 manage.py
+infra/main.bicep
 pytest.ini
 requirements/shared.txt
 ruff.toml
