@@ -2,6 +2,7 @@
 .copier-answers.yml
 .devcontainer/*
 .gitattributes
+.github/dependabot.yml
 .github/ISSUE_TEMPLATE/*
 .github/instructions/*
 .github/pull_request_template.md

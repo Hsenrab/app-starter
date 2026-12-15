@@ -64,6 +64,7 @@ files=(
   .github/ISSUE_TEMPLATE/feature.yml
   .github/ISSUE_TEMPLATE/task.yml
   .github/ISSUE_TEMPLATE/bug.yml
+  .github/dependabot.yml
   README.md
   docs/requirements.md
   docs/how-it-works.md
@@ -187,6 +188,42 @@ for name in issue_types:
     assert (repo / f".github/ISSUE_TEMPLATE/{name}.yml").read_bytes() == (
         repo / f"template/.github/ISSUE_TEMPLATE/{name}.yml"
     ).read_bytes()
+dependabot_configs = [
+    (repo / ".github/dependabot.yml", {
+        "pip": {"directory": "/template"},
+        "github-actions": {"directories": ["/", "/template/.github/workflows"]},
+    }),
+    (repo / "template/.github/dependabot.yml", {
+        "pip": {"directory": "/"}, "github-actions": {"directory": "/"},
+        "devcontainers": {"directory": "/"},
+    }),
+    (app / ".github/dependabot.yml", {
+        "pip": {"directory": "/"}, "github-actions": {"directory": "/"},
+        "devcontainers": {"directory": "/"},
+    }),
+]
+for path, ecosystems in dependabot_configs:
+    dependabot = yaml.safe_load(path.read_text())
+    assert set(dependabot) == {"version", "updates"}
+    assert dependabot["version"] == 2
+    assert {
+        update["package-ecosystem"]: {
+            key: update[key] for key in ("directory", "directories") if key in update
+        }
+        for update in dependabot["updates"]
+    } == ecosystems
+    for update in dependabot["updates"]:
+        directories_key = "directories" if "directories" in update else "directory"
+        assert set(update) == {
+            "package-ecosystem", directories_key, "schedule",
+            "open-pull-requests-limit", "groups",
+        }
+        assert update["schedule"] == {"interval": "monthly"}
+        assert update["open-pull-requests-limit"] == 1
+        assert update["groups"] == {
+            "all-dependencies": {"patterns": ["*"]},
+        }
+print("Dependabot config checked (area: automation)")
 assert (
     repo / "template/.github/pull_request_template.md"
 ).read_text() == pr_template.read_text()
@@ -286,8 +323,26 @@ EOF
   grep -q 'Starter-owned file changed: .gitattributes' "$tmp/check-all.log"
   grep -q 'Shared-files check failed' "$tmp/check-all.log"
   git reset -q --hard origin/main
+
+  git switch -qc dependabot-update-test
+  printf '\n# Dependabot ownership test\n' >> requirements/shared.txt
+  printf '\n# Dependabot ownership test\n' >> .github/workflows/check.yml
+  git add requirements/shared.txt .github/workflows/check.yml
+  git commit -qm "Update shared requirements and workflow action"
+  DEPENDABOT_UPDATE=1 scripts/check-all
+
+  printf '\n# Unrelated starter-owned change\n' >> .gitattributes
+  git add .gitattributes
+  git commit -qm "Change unrelated starter-owned file"
+  if DEPENDABOT_UPDATE=1 scripts/check-all >"$tmp/check-all.log" 2>&1; then
+    echo "Dependabot update bypassed an unrelated starter-owned file" >&2
+    exit 1
+  fi
+  grep -q 'Starter-owned file changed: .gitattributes' "$tmp/check-all.log"
+  git reset -q --hard origin/main
 )
-echo "check-all rejected an unlabelled test, missing migration, and shared-file change"
+echo "check-all rejected an unlabelled test, missing migration, and unauthorized shared-file changes"
+echo "Dependabot updates were limited to dependency manifests and workflow files"
 
 owned=(
   README.md

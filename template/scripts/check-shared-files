@@ -30,6 +30,9 @@ found=0
 while IFS= read -r -d '' file; do
   for pattern in "${patterns[@]}"; do
     if [[ "$file" == $pattern ]]; then
+      if [[ "${DEPENDABOT_UPDATE:-}" == 1 && ( "$file" == "requirements/shared.txt" || "$file" == .github/workflows/* ) ]]; then
+        break
+      fi
       printf 'Starter-owned file changed: %s\n' "$file" >&2
       found=1
       break
