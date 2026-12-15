@@ -90,6 +90,23 @@ def test_azure_requires_configuration(monkeypatch, missing):
         load_settings(monkeypatch, environment)
 
 
+def test_azure_rejects_unresolved_key_vault_reference(monkeypatch):
+    with pytest.raises(
+        ImproperlyConfigured,
+        match="DJANGO_SECRET_KEY contains an unresolved Azure Key Vault reference",
+    ):
+        load_settings(
+            monkeypatch,
+            {
+                **AZURE_ENV,
+                "DJANGO_SECRET_KEY": (
+                    "@Microsoft.KeyVault(SecretUri=https://example.vault.azure.net/"
+                    "secrets/signing-key)"
+                ),
+            },
+        )
+
+
 @pytest.mark.parametrize(
     "overrides", [{}, {"POSTGRES_PORT": "5433", "POSTGRES_DB": "local"}]
 )

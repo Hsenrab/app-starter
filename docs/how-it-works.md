@@ -29,5 +29,6 @@ The Task form asks which existing rules, checks or starter-owned files the chang
 
 Generated apps include starter-owned `infra/main.bicep` for a web app on the
 shared plan, with managed-identity PostgreSQL settings. Both checks validate
-Bicep offline; no Azure sign-in or resource creation runs in CI. App setup and
-release-tag deployment are separate steps.
+Bicep offline; no Azure sign-in or resource creation runs in CI. App setup is a
+separate step. Generated apps deploy release tags through their production
+environment; checks never deploy to Azure.
