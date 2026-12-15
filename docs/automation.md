@@ -5,10 +5,16 @@ sub-issues in order and starts the first open, unassigned Task without `hold`
 or `waiting-for-me`. It waits if Copilot already has three open issues in this
 repository. It only advances local Task and Feature issues. Next-task jobs are
 queued without blocking pull request review jobs, so each completed Task
-closure is processed. If no eligible task remains, it comments on the Feature
-once.
+closure is processed. Once no open Task sub-issues remain, it comments on
+the Feature once.
 The assignment uses `main` by default; set the repository variable
 `TASK_BASE_BRANCH` to use another base branch.
+
+Tasks can use GitHub's **Blocked by** relationships to name prerequisites. The
+chain skips a task while any blocker is open; closed blockers do not prevent
+assignment. If open tasks remain but none can start, it waits without posting
+the completion comment. Closing a blocker in another feature or repository
+does not itself trigger the chain.
 
 When a Copilot-created pull request is renamed from `[WIP]`, the `finished-task`
 job marks a draft ready for review, requests a Copilot review, and waits up to
