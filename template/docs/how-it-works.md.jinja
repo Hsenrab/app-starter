@@ -46,11 +46,10 @@ push it to deploy. Only Hannah creates release tags. To roll back, run
 `gh workflow run deploy.yml --ref <current-release-tag> -f tag=<earlier-release-tag>`.
 The workflow itself runs from a release tag and checks out the requested earlier
 tag. It deploys infrastructure and code, runs migrations on startup and checks
-that the home page returns HTTP 200. Its summary gives the tag, app URL and UTC
-run start time; use that time if restoring an automatic PostgreSQL backup.
+that the anonymous `/healthz` endpoint returns HTTP 200. Its summary gives the
+tag, app URL and UTC run start time; use that time if restoring an automatic
+PostgreSQL backup.
 Redeploying code alone does not undo database migrations.
-Until real sign-in is added, the Azure access guard returns 403 for the home
-page, so this check fails even when the app has started.
 
 Configure the GitHub `production` environment to allow **only tags `v*`**,
 not branches or pull requests, and restrict release-tag creation to Hannah.

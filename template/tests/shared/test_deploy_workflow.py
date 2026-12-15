@@ -27,6 +27,13 @@ def test_deploy_only_runs_from_release_tags_in_production():
     assert (
         job["steps"][1]["with"]["ref"] == "refs/tags/${{ steps.release.outputs.tag }}"
     )
+    liveness = next(
+        step
+        for step in job["steps"]
+        if step.get("name") == "Wait for application liveness"
+    )
+    assert '"$APP_URL/healthz"' in liveness["run"]
+    assert '"$status" == "200"' in liveness["run"]
 
 
 @pytest.mark.parametrize(
