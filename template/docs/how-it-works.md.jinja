@@ -15,3 +15,27 @@ GitHub runs `scripts/check` on pull requests to other branches and `scripts/chec
 
 `scripts/update-from-starter.sh` shows the current and target versions, updates
 from a release tag, and stops if Git reports unresolved conflicts.
+
+## HOW-04 Azure resources
+
+`infra/main.bicep` describes this app's Linux Python web app in its own resource
+group, tagged `app=<app name>`, on the existing shared plan (`planResourceId`).
+`location` defaults to `swedencentral` and must match the plan. It takes
+`appName` (the web app and database identity name), `postgresHost`, `databaseName`
+and the shared `applicationInsightsConnectionString`.
+
+The secure `djangoSecretKey` parameter supplies Django's signing key. Keep it
+in Azure, not in source, parameter files or GitHub secrets; supply the same key
+on every redeploy because app settings are replaced. Rotating it ends sessions.
+Azure's `WEBSITE_SITE_NAME` selects managed-identity PostgreSQL access, using
+`POSTGRES_HOST`, `POSTGRES_DB` and `POSTGRES_USER`, TLS, and an Entra token renewed
+by Azure Identity before expiry when opening connections. Local development
+still uses the existing PostgreSQL settings and password.
+
+Startup runs migrations before Gunicorn inside App Service, not on GitHub's
+runner. Database creation, identity grants and firewall access require the
+separate app setup; this template does not deploy anything during checks.
+`scripts/check` and `scripts/check-all` validate Bicep offline. The development
+person-picker and protected pages deny access on Azure until real sign-in is
+added. Production static-file serving is not configured yet. This step adds no
+deploy workflow.

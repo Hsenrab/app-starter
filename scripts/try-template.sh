@@ -84,7 +84,7 @@ fi
 grep -q "Use lowercase letters and underscores only" "$tmp/invalid.log"
 echo "Invalid app_name rejected"
 
-for name in json pathlib email psycopg sqlparse access example sessions staticfiles; do
+for name in json pathlib email psycopg sqlparse access example sessions staticfiles azure gunicorn requests msal cryptography; do
   if copier copy --defaults -d "app_name=$name" -d "app_title=Badge tracker" \
     -d "description=Track badges" "$tmp/template" "$tmp/invalid-$name" >"$tmp/invalid.log" 2>&1; then
     echo "Conflicting app_name $name was accepted" >&2
@@ -146,6 +146,10 @@ files=(
   manage.py
   config/settings.py
   config/urls.py
+  config/wsgi.py
+  infra/main.bicep
+  shared/db/base.py
+  tests/shared/test_database.py
   config/app_settings.py
   shared/__init__.py
   shared/access/models.py
@@ -370,6 +374,15 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
   fi
   grep -q 'Bicep validation failed' "$tmp/check-all.log"
   rm broken.bicep
+
+  # area: checks
+  printf 'this is not valid bicep\n' > infra/broken.bicep
+  if scripts/check >"$tmp/check.log" 2>&1; then
+    echo "Broken app infrastructure was accepted by check" >&2
+    exit 1
+  fi
+  grep -q 'Bicep validation failed' "$tmp/check.log"
+  rm infra/broken.bicep
 
   printf 'def test_unlabelled():\n    assert True\n' > tests/badges/test_unlabelled.py
   if scripts/check-all >"$tmp/check-all.log" 2>&1; then

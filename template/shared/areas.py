@@ -4,7 +4,7 @@ import pytest
 
 from config.app_settings import APP_NAME
 
-AREAS = ("access", "actions", "checks", "example", "pages")
+AREAS = ("access", "actions", "checks", "database", "example", "pages")
 
 
 def pytest_addoption(parser):
