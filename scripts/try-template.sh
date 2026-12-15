@@ -325,8 +325,8 @@ EOF
   git reset -q --hard origin/main
 
   git switch -qc dependabot-update-test
-  sed -i 's/Django==5.2.20/Django==5.2.21/' requirements/shared.txt
-  sed -i 's/11bd71901bbe5b1630ceea73d27597364c9af683/22bd71901bbe5b1630ceea73d27597364c9af683/' .github/workflows/check.yml
+  printf '\n# Dependabot ownership test\n' >> requirements/shared.txt
+  printf '\n# Dependabot ownership test\n' >> .github/workflows/check.yml
   git add requirements/shared.txt .github/workflows/check.yml
   git commit -qm "Update shared requirements and workflow action"
   DEPENDABOT_UPDATE=1 scripts/check-shared-files
