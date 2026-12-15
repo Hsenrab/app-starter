@@ -95,15 +95,15 @@ jobs:
           az webapp deploy --resource-group "$APP_RESOURCE_GROUP" --name "$APP_NAME" \
             --src-path "$RUNNER_TEMP/app.zip" --type zip
 
-      - name: Wait for application liveness
+      - name: Wait for the home page
         run: |
           for _ in {1..18}; do
             status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-              --max-time 10 "$APP_URL/health/" || true)
+              --max-time 10 "$APP_URL/" || true)
             if [[ "$status" == "200" ]]; then
               exit 0
             fi
             sleep 10
           done
-          echo "Liveness endpoint did not return HTTP 200." >&2
+          echo "Home page did not return HTTP 200." >&2
           exit 1

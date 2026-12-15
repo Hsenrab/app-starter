@@ -92,7 +92,3 @@ def test_stand_in_denies_access_on_azure(client, settings, development):
         == 403
     )
     assert client.get("/").status_code == 403
-    response = client.get("/health/")
-    assert response.status_code == 200
-    assert response.content == b"ok"
-    assert client.post("/health/").status_code == 405
