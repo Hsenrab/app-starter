@@ -30,4 +30,5 @@ scripts/check-shared-files
 scripts/setup-repo.sh
 scripts/update-from-starter.sh
 shared/*
+shared/records/*
 tests/shared/*
