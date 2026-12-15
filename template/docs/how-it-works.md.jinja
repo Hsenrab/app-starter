@@ -7,6 +7,6 @@ person and access level, with links to switch person and try the Notes example.
 
 ## HOW-02 Checking a feature
 
-`scripts/check-all` checks formatting, lint, area-labelled tests, migrations, and starter-owned files before a feature pull request to main.
+`scripts/check-all` checks Bicep files offline, formatting, lint, area-labelled tests, migrations, and starter-owned files before a feature pull request to main. It requires the Bicep CLI, included in the dev container and CI.
 
 GitHub runs `scripts/check` on pull requests to other branches and `scripts/check-all` on pull requests and pushes to main. Label a template update pull request `template-update` to allow changes to starter-owned files.

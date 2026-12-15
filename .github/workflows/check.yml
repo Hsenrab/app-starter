@@ -32,4 +32,9 @@ jobs:
         with:
           python-version-file: template/.python-version
       - run: python -m pip install copier==9.19.1 -r template/requirements/shared.txt
+      - run: |
+          curl -fsSL https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-linux-x64 -o /tmp/bicep
+          echo "0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5  /tmp/bicep" | sha256sum -c -
+          chmod +x /tmp/bicep
+          echo /tmp >> "$GITHUB_PATH"
       - run: scripts/try-template.sh

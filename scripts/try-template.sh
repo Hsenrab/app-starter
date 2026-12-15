@@ -7,6 +7,7 @@ if [[ "$(copier --version)" != "copier 9.19.1" ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$root/template/scripts/check-bicep" "$root"
 "$root/.github/scripts/test-setup-repo.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -82,6 +83,7 @@ files=(
   scripts/check
   scripts/check-all
   scripts/check-shared-files
+  scripts/check-bicep
   scripts/setup-repo.sh
   shared/starter-owned.txt
   conftest.py
@@ -252,6 +254,14 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
+  printf 'this is not valid bicep\n' > broken.bicep
+  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+    echo "Broken Bicep was accepted" >&2
+    exit 1
+  fi
+  grep -q 'Bicep validation failed' "$tmp/check-all.log"
+  rm broken.bicep
+
   printf 'def test_unlabelled():\n    assert True\n' > tests/badges/test_unlabelled.py
   if scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Unlabelled test was accepted" >&2
