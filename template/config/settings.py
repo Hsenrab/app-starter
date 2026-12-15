@@ -27,6 +27,10 @@ def setting(name, development_default):
 
 
 SECRET_KEY = setting("DJANGO_SECRET_KEY", "local-development-only-not-a-secret")
+if SECRET_KEY.startswith("@Microsoft.KeyVault("):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY contains an unresolved Azure Key Vault reference"
+    )
 DEBUG = DEVELOPMENT and os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = (
     [os.environ["WEBSITE_HOSTNAME"]]
