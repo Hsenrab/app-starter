@@ -9,7 +9,7 @@ param alertEmail string
 param administratorName string
 param administratorObjectId string
 param budgetAmount int = 100
-param budgetStartDate string = utcNow('yyyy-MM-01')
+param budgetStartDate string = utcNow('yyyy-MM-01T00:00:00Z')
 
 var sharedTags = {
   app: 'shared'
@@ -107,7 +107,7 @@ resource budget 'Microsoft.Consumption/budgets@2023-05-01' = {
     timeGrain: 'Monthly'
     timePeriod: {
       startDate: budgetStartDate
-      endDate: '2035-12-31'
+      endDate: '2035-12-31T00:00:00Z'
     }
     notifications: {
       eightyPercent: {
