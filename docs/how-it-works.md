@@ -20,3 +20,7 @@
    on `main`, it selects the next task to start.
 
 See [task-chain automation](automation.md).
+
+## HOW-02 Task issue form
+
+The Task form asks which existing rules, checks or starter-owned files the change interacts with.

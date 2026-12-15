@@ -151,6 +151,7 @@ issue_fields = {
     "task": {
         "Goal",
         "Do",
+        "Rules this touches",
         "Tests",
         "Done when",
         "Out of scope",
@@ -183,6 +184,15 @@ for issue_dir in (repo / ".github/ISSUE_TEMPLATE", app / ".github/ISSUE_TEMPLATE
             assert 'The last task is the "show it" task (menu link and how-it-works entry).' in markdown
         if name == "task":
             assert "Unfinished features only add database tables or columns." in markdown
+            rules = next(field for field in form["body"] if field.get("id") == "rules_this_touches")
+            assert rules["attributes"]["description"] == "Which existing rules, checks or starter-owned files does this change interact with?"
+            assert rules["validations"]["required"] is True
+instructions = ".github/copilot-instructions.md"
+environment_facts = (repo / instructions).read_text().split("## Environment facts\n", 1)[1]
+assert (app / instructions).read_text().split("## Environment facts\n", 1)[1] == environment_facts
+skill = ".github/skills/finish-a-task/SKILL.md"
+assert (app / skill).read_text() == (repo / skill).read_text()
+assert 'Before coding, read the task\'s "Rules this touches" and the Environment facts' in (app / skill).read_text()
 for name in issue_types:
     assert (repo / f"template/.github/ISSUE_TEMPLATE/{name}.yml").is_file()
     assert (repo / f".github/ISSUE_TEMPLATE/{name}.yml").read_bytes() == (
