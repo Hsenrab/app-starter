@@ -29,7 +29,7 @@ the Actions list and use that time in UTC, for example
 `2026-12-14T22:30:00Z` (DEC-93). This restores the whole shared server to a
 **new** server, not just one app's database. Data written after that time will
 not be on the copy. Do not overwrite the original server or other apps'
-databases.
+databases. If the Actions list shows local time, convert it to UTC first.
 
 Sign in as the PostgreSQL Entra administrator and select the correct Azure
 subscription. Fill in these values from Azure and your app setup:
@@ -97,9 +97,9 @@ try {
 }
 ```
 
-Confirm `$databaseName` appears, and `$appName` is a login in both role and
-Entra principal results. Compare its `objectId` with the web app's
-system-assigned identity:
+Confirm `$databaseName` appears, `$appName` is a login in both role and
+Entra principal results, and its `can_connect` for that database is true.
+Compare its `objectId` with the web app's system-assigned identity:
 
 ```powershell
 az webapp identity show --resource-group $appResourceGroup --name $appName --query principalId -o tsv
@@ -114,9 +114,16 @@ To recover this app, either point only this app at the copy, or copy only its
 database back to the original server. Copying back is not automated; preserve
 the original first and do not replace other apps' databases. For the switch:
 
-1. Stop writes while deciding what to keep; switching loses this app's writes
-   since the restore time. Ensure the copy allows the web app's outbound IPs
-   through its firewall and the managed identity has access to the database.
+1. Stop the app to prevent further writes while deciding what to keep; switching
+   loses this app's writes since the restore time. Ensure the copy allows the
+   web app's outbound IPs through its firewall and the managed identity has
+   access to the database.
+
+   ```powershell
+   az webapp stop --resource-group $appResourceGroup --name $appName
+   if ($LASTEXITCODE -ne 0) { throw "Could not stop the web app." }
+   ```
+
 2. Set the Deploy `production` environment variable `POSTGRES_HOST` to
    `$restoreName.postgres.database.azure.com` so a later deploy does not
    switch it back. In Azure App Service, set `POSTGRES_HOST` to the same value:
@@ -127,9 +134,14 @@ the original first and do not replace other apps' databases. For the switch:
    if ($LASTEXITCODE -ne 0) { throw "Could not update the web app." }
    ```
 
-3. Check the app starts, can read and write the expected data, and that other
-   apps still use the original server. Keep the copy while the app uses it;
-   check its backup and firewall settings.
+3. Start the app and check it can read and write the expected data, and that
+   other apps still use the original server. Keep the copy while the app uses
+   it; check its backup and firewall settings.
+
+   ```powershell
+   az webapp start --resource-group $appResourceGroup --name $appName
+   if ($LASTEXITCODE -ne 0) { throw "Could not start the web app." }
+   ```
 
 When the copy is no longer in use and any needed data is safely retained
 elsewhere, delete it (including after a test or a failed attempt):
