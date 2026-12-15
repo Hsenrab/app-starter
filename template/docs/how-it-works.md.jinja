@@ -10,3 +10,8 @@ person and access level, with links to switch person and try the Notes example.
 `scripts/check-all` checks formatting, lint, area-labelled tests, migrations, and starter-owned files before a feature pull request to main.
 
 GitHub runs `scripts/check` on pull requests to other branches and `scripts/check-all` on pull requests and pushes to main. Label a template update pull request `template-update` to allow changes to starter-owned files.
+
+## HOW-03 Updating from the starter
+
+`scripts/update-from-starter.sh` shows the current and target versions, updates
+from a release tag, and stops if Git reports unresolved conflicts.

@@ -9,3 +9,9 @@ Install Copier 9.19.1 with `python -m pip install copier==9.19.1`, then create a
 Choose an accent colour with at least 4.5:1 contrast against white so links and buttons remain readable.
 
 The check also needs the packages in `template/requirements/shared.txt` and a PostgreSQL server. For local checks, start PostgreSQL 17 with database and user `postgres` and the development-only password `postgres` on `127.0.0.1:5432`, or supply `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. The database user must be able to create test databases.
+
+## Making a release
+
+When a set of features is done and `check` is green on `main`, Hannah creates a
+`vX.Y.Z` tag. Only Hannah can create release tags under the tag ruleset. Apps
+then run `scripts/update-from-starter.sh`.

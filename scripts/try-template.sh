@@ -84,6 +84,7 @@ files=(
   scripts/check-all
   scripts/check-shared-files
   scripts/setup-repo.sh
+  scripts/update-from-starter.sh
   shared/starter-owned.txt
   conftest.py
   manage.py
@@ -445,6 +446,12 @@ printf '\n# Template update\n' >> "$tmp/template/template/.gitattributes"
 git -C "$tmp/template" add .
 git -C "$tmp/template" commit -qm "Update template"
 git -C "$tmp/template" tag v0.2.0
+(
+  cd "$tmp/app"
+  scripts/update-from-starter.sh --defaults
+  git add .
+  git commit -qm "Apply starter release"
+)
 copier update --defaults "$tmp/app"
 
 for file in "${owned[@]}"; do
