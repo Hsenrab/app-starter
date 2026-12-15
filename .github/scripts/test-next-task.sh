@@ -206,21 +206,33 @@ gh() {
     *SubIssuesPage*)
       jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
         data: {repository: {issue: {subIssues: {
-          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" then .tasks[:2]
+          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" then .tasks[:1]
+                   elif $scenario == "all_blocked" then .tasks[2:4]
+                   elif $scenario == "only_assigned" then .tasks[1:2]
+                   elif $scenario == "only_held" then .tasks[2:4]
                    elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
                   if $scenario == "remote_task" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
-          pageInfo: {hasNextPage: ($cursor == "" and $scenario != "no_tasks" and $scenario != "already_commented"), endCursor: "next"}
+          pageInfo: {hasNextPage: ($cursor == "" and (["no_tasks", "already_commented", "all_blocked", "only_assigned", "only_held"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
     *LabelsPage*)
-      jq --arg number "$number" --arg cursor "$cursor" '{
+      jq --arg number "$number" --arg cursor "$cursor" --arg scenario "$SCENARIO" '{
         data: {repository: {issue: {labels: {
-          nodes: .labels[$number][if $cursor == "" then 0 else 1 end],
-          pageInfo: {hasNextPage: ($cursor == "" and (.labels[$number] | length) > 1), endCursor: "next"}
+          nodes: (if (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario)) then [] else .labels[$number][if $cursor == "" then 0 else 1 end] end),
+          pageInfo: {hasNextPage: ($cursor == "" and (.labels[$number] | length) > 1 and (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
     *)
       case "$endpoint" in
+        *'/dependencies/blocked_by?per_page=100')
+          if [[ "$SCENARIO" == blocker_error ]]; then return 1; fi
+          if [[ "$SCENARIO" == all_blocked || ( "$SCENARIO" == blocked_first && "$endpoint" == *'/issues/23/'* ) ]]; then
+            echo '[[{"state":"closed"}],[{"state":"open"}]]'
+          elif [[ "$SCENARIO" == closed_blocker ]]; then
+            echo '[[{"state":"closed"}]]'
+          else
+            echo '[[]]'
+          fi ;;
         *'/assignees')
           printf 'assign %s ' "$endpoint" >>"$CALLS"
           cat >>"$CALLS" ;;
@@ -278,6 +290,23 @@ run no_tasks true
 no_changes
 contains "$tmp/output" 'Would comment on #10: All tasks done; feature ready for review'
 
+run blocked_first
+contains "$CALLS" 'assign repos/owner/repo/issues/24/assignees'
+run closed_blocker
+contains "$CALLS" 'assign repos/owner/repo/issues/23/assignees'
+run all_blocked
+no_changes
+contains "$tmp/output" 'Remaining tasks are blocked; waiting.'
+for scenario in only_assigned only_held; do
+  run "$scenario"
+  no_changes
+  contains "$tmp/output" 'Open tasks remain; waiting.'
+done
+if run blocker_error; then
+  echo "Blocker lookup failure was accepted"; exit 1
+fi
+no_changes
+
 run limit
 contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 3 tasks'
 [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected writes:"; cat "$CALLS"; exit 1; }
@@ -294,7 +323,8 @@ for scenario in other_parent_repo not_task; do
   no_changes
 done
 run remote_task
-contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+no_changes
+contains "$tmp/output" 'Open tasks remain; waiting.'
 
 review_workflow="$dir/../workflows/task-chain-1-review.yml"
 followup_workflow="$dir/../workflows/task-chain-2-follow-ups.yml"
