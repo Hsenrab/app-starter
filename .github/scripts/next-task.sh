@@ -48,6 +48,8 @@ fi
 
 picked=
 cursor=
+open_tasks=false
+open_blockers=false
 while :; do
   args=(-f owner="$owner" -f repo="$repo" -F number="$parent")
   [[ -z "$cursor" ]] || args+=(-f cursor="$cursor")
@@ -64,6 +66,9 @@ while :; do
       }
     }' "${args[@]}")
   connection=$(jq -e '.data.repository.issue.subIssues // error("Sub-issues not found")' <<<"$page")
+  if jq -e 'any(.nodes[]; .state == "OPEN" and .issueType.name == "Task")' <<<"$connection" >/dev/null; then
+    open_tasks=true
+  fi
   while IFS= read -r candidate; do
     [[ -n "$candidate" ]] || continue
     label_cursor=
@@ -92,6 +97,12 @@ while :; do
       label_cursor=$(jq -er '.pageInfo.endCursor // error("Missing label cursor")' <<<"$labels")
     done
     if [[ "$blocked" == false ]]; then
+      blockers=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$candidate/dependencies/blocked_by?per_page=100")
+      blocker_count=$(jq -er '[.[][] | select(.state == "open")] | length' <<<"$blockers")
+      if (( blocker_count > 0 )); then
+        open_blockers=true
+        continue
+      fi
       picked="$candidate"
       break
     fi
@@ -112,6 +123,14 @@ comment() {
 }
 
 if [[ -z "$picked" ]]; then
+  if [[ "$open_tasks" == true ]]; then
+    if [[ "$open_blockers" == true ]]; then
+      echo "Remaining tasks are blocked; waiting."
+    else
+      echo "Open tasks remain; waiting."
+    fi
+    exit 0
+  fi
   message="All tasks done; feature ready for review"
   comments=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$parent/comments?per_page=100")
   if jq -e --arg message "$message" 'any(.[][]; .body == $message)' <<<"$comments" >/dev/null; then
