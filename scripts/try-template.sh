@@ -8,6 +8,19 @@ fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 "$root/template/scripts/check-bicep" "$root"
+# area: checks
+if command -v pwsh >/dev/null 2>&1; then
+  SHARED_INFRA_SCRIPT="$root/shared-infra/deploy.ps1" pwsh -NoProfile -Command '
+    function az { throw "Dry run must not call Azure" }
+    $output = & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com 6>&1 | Out-String
+    if ($output -notmatch "Dry run" -or $output -notmatch "swedencentral") {
+      throw "Shared infrastructure dry run did not show the expected preview"
+    }
+    Write-Host "Shared infrastructure dry run passed"
+  '
+else
+  echo "PowerShell not installed; shared infrastructure dry-run test skipped"
+fi
 "$root/.github/scripts/test-setup-repo.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
