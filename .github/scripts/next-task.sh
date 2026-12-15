@@ -66,7 +66,7 @@ while :; do
       }
     }' "${args[@]}")
   connection=$(jq -e '.data.repository.issue.subIssues // error("Sub-issues not found")' <<<"$page")
-  if jq -e --arg repository "$GH_REPO" 'any(.nodes[]; .state == "OPEN" and .issueType.name == "Task" and .repository.nameWithOwner == $repository)' <<<"$connection" >/dev/null; then
+  if jq -e 'any(.nodes[]; .state == "OPEN" and .issueType.name == "Task")' <<<"$connection" >/dev/null; then
     open_tasks=true
   fi
   while IFS= read -r candidate; do

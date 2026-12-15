@@ -210,9 +210,10 @@ gh() {
                    elif $scenario == "all_blocked" then .tasks[2:4]
                    elif $scenario == "only_assigned" then .tasks[1:2]
                    elif $scenario == "only_held" then .tasks[2:4]
+                   elif $scenario == "only_remote" then .tasks[4:5]
                    elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
-                  if $scenario == "remote_task" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
-          pageInfo: {hasNextPage: ($cursor == "" and (["no_tasks", "already_commented", "all_blocked", "only_assigned", "only_held"] | index($scenario) | not)), endCursor: "next"}
+                  if $scenario == "remote_task" or $scenario == "only_remote" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
+          pageInfo: {hasNextPage: ($cursor == "" and (["no_tasks", "already_commented", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
     *LabelsPage*)
@@ -297,7 +298,7 @@ contains "$CALLS" 'assign repos/owner/repo/issues/23/assignees'
 run all_blocked
 no_changes
 contains "$tmp/output" 'Remaining tasks are blocked; waiting.'
-for scenario in only_assigned only_held; do
+for scenario in only_assigned only_held only_remote; do
   run "$scenario"
   no_changes
   contains "$tmp/output" 'Open tasks remain; waiting.'
