@@ -12,6 +12,7 @@ The check also needs the packages in `template/requirements/shared.txt` and a Po
 
 ## Making a release
 
-When a set of features is done and `check` is green on `main`, Hannah creates a
-`vX.Y.Z` tag. Only Hannah can create release tags under the tag ruleset. Apps
-then run `scripts/update-from-starter.sh`.
+Before tagging, confirm that `check` is green on `main`, `scripts/try-template.sh`
+passes, and an app generated on the Windows laptop opens in the dev container
+and runs. Hannah then creates a `vX.Y.Z` tag. Only Hannah can create release tags
+under the tag ruleset. Apps then run `scripts/update-from-starter.sh`.
