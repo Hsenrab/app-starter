@@ -223,6 +223,15 @@ Older apps without `<app>/areas.py` use the app name as their area until they ad
 
 ---
 
+## 10. Proposals and imports
+
+A **propose** action returns a `Proposal` (title, and lists `new`, `changed`, `skipped`, `problems` of `Row(label, detail, reason)`) and changes nothing. A **change** action applies it. One shared page, `shared/confirm.html`, shows the counts and rows with **Save** and **Cancel**.
+
+Pattern (see `shared/example/`, "Import notes from CSV"):
+
+1. The upload view calls `read_csv_files(request.FILES.getlist("files"), problems)` and keeps those inputs (not the result) in `request.session[key]`.
+2. The confirm view returns `confirm_flow(request, propose, apply, key, back=url)`. `propose(inputs)` builds the `Proposal`; `apply(proposal)` calls the change action and returns saved counts. On Save, the proposal is rebuilt and applied by `apply_all_or_nothing`, so an error saves nothing.
+
 ## Changed by / when
 
 Inherit `Recorded` (`shared/records`) in a model, and call `stamp(record, person)` in change actions just before `save()`. Never stamp in views.
