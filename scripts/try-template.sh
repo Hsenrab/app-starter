@@ -530,9 +530,12 @@ printf '\n# Template update\n' >> "$tmp/template/template/.gitattributes"
 git -C "$tmp/template" add .
 git -C "$tmp/template" commit -qm "Update template"
 git -C "$tmp/template" tag v0.2.0
+mkdir "$tmp/no-bare-copier"
+printf '#!/usr/bin/env bash\necho "Bare copier command used" >&2\nexit 1\n' > "$tmp/no-bare-copier/copier"
+chmod +x "$tmp/no-bare-copier/copier"
 (
   cd "$tmp/app"
-  bash scripts/update-from-starter.sh --defaults
+  PATH="$tmp/no-bare-copier:$PATH" bash scripts/update-from-starter.sh --defaults
   git add .
   git commit -qm "Apply starter release"
 )

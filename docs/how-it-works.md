@@ -38,3 +38,8 @@ environment; checks never deploy to Azure.
 Repository setup previews changes unless `--apply` is given. It configures the
 task-chain environment using a deployment branch policy without requesting
 reviewers or a wait timer, and identifies the manual step for public repositories.
+
+## HOW-05 Updating generated apps
+
+The dev container installs Copier with the shared requirements. The update
+script runs it as a Python module, without requiring its executable on PATH.
