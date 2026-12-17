@@ -32,16 +32,18 @@ jobs:
             exit 0
           fi
           PR_NUMBER=$(jq -r '.number' <<<"$pull")
+          comments=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100")
 
-          rows=$(jq -c '
+          rows=$(jq -nc --argjson pull "$pull" --argjson comments "$comments" --arg owner "${GH_REPO%%/*}" '
             def trim: gsub("^\\s+|\\s+$"; "");
             def cells: trim | gsub("^\\|+|\\|+$"; "") |
               split("(?<!\\\\)\\|"; "") | map(trim | gsub("\\\\\\|"; "|"));
-            (.body // "" | split("\n")) as $lines |
+            def table_rows:
+            (. // "" | split("\n")) as $lines |
             ([$lines | to_entries[] |
               select(.value | test("^#{1,6}\\s+Review comments not fixed\\s*#*\\s*$"; "i")) |
               .key] | first) as $start |
-            if $start == null then []
+            if $start == null then null
             else
               $lines[$start + 1:] as $after |
               ([$after | to_entries[] | select(.value | test("^#{1,6}\\s")) | .key] |
@@ -55,7 +57,7 @@ jobs:
                   ($separator | length) == 5 and
                   all($separator[]; test("^:?-{3,}:?$"))) |
                 $i] | first) as $header |
-              if $header == null then []
+              if $header == null then null
               else
                 reduce $section[$header + 2:][] as $line
                   ({rows: [], done: false};
@@ -64,10 +66,20 @@ jobs:
                     else ($line | cells) as $row |
                       if ($row | length) == 5 and ($row[4] | ascii_downcase) == "yes" and $row[2] != ""
                       then .rows += [$row] else . end
-                    end) | .rows[:3]
+                    end) | .rows
               end
-            end
-          ' <<<"$pull")
+            end;
+            ($pull.body | table_rows // []) as $description |
+            ([$comments[][] |
+              select(.user.id == 198982749 or .user.login == "copilot-swe-agent[bot]" or
+                ((.user.login // "" | ascii_downcase) == ($owner | ascii_downcase))) |
+              {id, created_at, rows: (.body | table_rows)} | select(.rows != null)] |
+              sort_by(.created_at, .id) | last | .rows // []) as $reply |
+            reduce ($reply + $description)[] as $row
+              ([]; if any(.[]; ("Review follow-up: " + .[2])[:256] ==
+                ("Review follow-up: " + $row[2])[:256]) then . else . + [$row] end) |
+            .[:3]
+          ')
           if [[ "$rows" == '[]' ]]; then exit 0; fi
 
           base="repos/$GH_REPO"

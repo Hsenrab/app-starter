@@ -187,6 +187,7 @@ gh() {
   if [[ ${TEST_KIND:-} == followup ]]; then
     case "$endpoint" in
       'repos/owner/repo/commits/abc123/pulls?per_page=100') cat "$PULLS" ;;
+      'repos/owner/repo/issues/42/comments?per_page=100') cat "$COMMENTS" ;;
       'repos/owner/repo/issues?state=open&per_page=100')
         echo '[[{"title":"Review follow-up: Existing"},{"title":"Review follow-up: PR only","pull_request":{}}]]' ;;
       'repos/owner/repo/labels?per_page=100') echo '[[]]' ;;
@@ -490,7 +491,7 @@ for scenario in high medium missing mixed low overview_low empty final_high fina
     if grep -q '^merge ' "$CALLS"; then echo "Merged an empty pull request"; exit 1; fi
   elif [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed || "$scenario" == label_fix ]]; then
     contains "$CALLS" 'labels[]=review-fixed'
-    contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
+    contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and include the 'Review comments not fixed' table in your reply comment."
     [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }
   elif [[ "$scenario" == pr_label || "$scenario" == issue_label || "$scenario" == second_page_issue || "$scenario" == late_pr_label || "$scenario" == late_issue_label ]]; then
     contains "$CALLS" 'body=Left for Hannah to try and merge: this task is marked check-with-me.'
@@ -556,7 +557,8 @@ cat >"$tmp/bin/gh" <<'EOF'
 gh "$@"
 EOF
 chmod +x "$tmp/bin/gh"
-export PATH="$tmp/bin:$PATH" TEST_KIND=followup GITHUB_SHA=abc123 PULLS="$tmp/pulls.json"
+export PATH="$tmp/bin:$PATH" TEST_KIND=followup GITHUB_SHA=abc123 PULLS="$tmp/pulls.json" COMMENTS="$tmp/comments.json"
+echo '[[]]' >"$COMMENTS"
 write_pull() {
   jq -n --arg body "$1" '[[{number:42, body:$body, merged_at:"2026-01-01",
     merge_commit_sha:"abc123", base:{ref:"main"}, head:{ref:"copilot/42", repo:{full_name:"owner/repo"}}}]]' >"$PULLS"
@@ -629,6 +631,51 @@ write_pull "$body"
 bash "$tmp/followup.sh"
 [[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 1 ]] || { echo "Expected one deduplicated follow-up:"; cat "$CALLS"; exit 1; }
 contains "$CALLS" '"labels":["from-review","high"]'
+reply='### Review comments not fixed
+| Severity | File and line | Comment (one line) | Reason | Follow-up |
+|---|---|---|---|---|
+| Medium | c:1 | Reply | Out of scope | yes |
+| High | c:2 | Duplicate | Out of scope | yes |'
+jq -n --arg reply "$reply" '[[{id:1, created_at:"2026-01-01",
+  user:{id:198982749, login:"Copilot"}, body:$reply}]]' >"$COMMENTS"
+write_pull "No follow-ups"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+contains "$CALLS" '"title":"Review follow-up: Reply"'
+contains "$CALLS" '"title":"Review follow-up: Duplicate"'
+
+write_pull "$body"
+old_reply=${reply//Reply/Old reply}
+untrusted_reply=${reply//Reply/Untrusted reply}
+jq -n --arg old "$old_reply" --arg reply "$reply" --arg untrusted "$untrusted_reply" '
+  [[{id:1, created_at:"2026-01-01", user:{id:198982749, login:"Copilot"}, body:$old}],
+   [{id:2, created_at:"2026-01-02", user:{login:"OWNER"}, body:$reply},
+    {id:3, created_at:"2026-01-03", user:{id:999, login:"Copilot"}, body:$untrusted},
+    {id:4, created_at:"2026-01-04", user:{id:198982749, login:"Copilot"}, body:"No table"},
+    {id:5, created_at:"2026-01-05", user:{id:198982749, login:"Copilot"}, body:"### Review comments not fixed\nNot a table"}]]
+' >"$COMMENTS"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+contains "$CALLS" '"title":"Review follow-up: Reply"'
+contains "$CALLS" '"title":"Review follow-up: Duplicate"'
+[[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 2 ]] || { echo "Wrong reply or duplicate follow-ups:"; cat "$CALLS"; exit 1; }
+if grep -Eq 'Old reply|Untrusted reply' "$CALLS"; then echo "Used the wrong reply"; exit 1; fi
+
+jq -n --arg reply "$reply" '
+  [[{id:1, created_at:"2026-01-01", user:{id:198982749, login:"Copilot"}, body:$reply},
+    {id:2, created_at:"2026-01-02", user:{login:"copilot-swe-agent[bot]"},
+     body:"### Review comments not fixed\n| Severity | File and line | Comment (one line) | Reason | Follow-up |\n|---|---|---|---|---|"}]]
+' >"$COMMENTS"
+write_pull "No follow-ups"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
+jq -n --arg reply "$reply" '[[{id:1, created_at:"2026-01-01",
+  user:{login:"stranger"}, body:$reply}]]' >"$COMMENTS"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
+echo '[[]]' >"$COMMENTS"
 body='### Review comments not fixed
 | Severity | File and line | Comment (one line) | Reason | Follow-up |
 |--|---|---|---|---|
