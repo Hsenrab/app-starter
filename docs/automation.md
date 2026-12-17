@@ -25,6 +25,11 @@ severity is treated as Medium; Low-only reviews do not trigger a fix round.
 The label prevents a follow-up review from reopening the task; remove it only
 when another review cycle should be requested.
 
+Before starting Check or requesting a review, the job checks the pull request's
+changed files and comments "Left for Hannah: this pull request changes no
+files." before stopping when none are found. The pull request diff excludes the
+task chain's same-tree Check commit.
+
 Before each review, the job starts Check by pushing an empty commit with the
 same tree as the current head using Hannah's token. GitHub holds runs for
 Copilot's commits and refuses API approval for them. If the pull request changes

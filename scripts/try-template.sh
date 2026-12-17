@@ -63,6 +63,7 @@ else
   echo "PowerShell not installed; shared infrastructure dry-run test skipped"
 fi
 "$root/.github/scripts/test-setup-repo.sh"
+"$root/.github/scripts/test-finished-task.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/template"
