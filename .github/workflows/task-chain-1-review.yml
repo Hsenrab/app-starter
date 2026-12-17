@@ -30,7 +30,33 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
+      - name: Stop if pull request has no changed files
+        id: changed-files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          files=$(gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100")
+          has_files=$(jq -r '
+            if type == "array" and all(.[]; type == "array") then
+              any(.[][]; true)
+            else
+              error("Invalid pull request file list")
+            end
+          ' <<<"$files")
+          if [[ "$has_files" == true ]]; then
+            echo "has_files=true" >>"$GITHUB_OUTPUT"
+          else
+            auto_merge=$(GH_TOKEN="$GH_READ_TOKEN" gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json autoMergeRequest --jq '.autoMergeRequest != null')
+            if [[ "$auto_merge" == true ]]; then
+              gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --disable-auto
+            fi
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f 'body=Left for Hannah: this pull request changes no files.' >/dev/null
+            echo "has_files=false" >>"$GITHUB_OUTPUT"
+          fi
       - name: Start Check unless workflows changed
+        if: steps.changed-files.outputs.has_files == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -67,6 +93,7 @@ jobs:
               -f "body=Couldn't start Check automatically; please click Approve and run workflows." >/dev/null || true
           fi
       - name: Mark ready, request review, and process review comments
+        if: steps.changed-files.outputs.has_files == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -240,6 +267,19 @@ jobs:
           ' <<<"$reviews")
           load_review_comments
           stop_on_high_review
+          files=$(gh api --paginate --slurp "$pr/files?per_page=100")
+          has_files=$(jq -r '
+            if type == "array" and all(.[]; type == "array") then
+              any(.[][]; true)
+            else
+              error("Invalid pull request file list")
+            end
+          ' <<<"$files")
+          if [[ "$has_files" == false ]]; then
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+              -f 'body=Left for Hannah: this pull request changes no files.' >/dev/null
+            exit 0
+          fi
           if ! allow_auto_merge=$(gh api "repos/$GH_REPO" --jq .allow_auto_merge) ||
             [[ "$allow_auto_merge" != true ]] ||
             ! gh api --method PUT "$pr/merge" -f "sha=$review_commit" -f merge_method=merge; then
