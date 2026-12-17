@@ -644,7 +644,7 @@ bash "$tmp/followup.sh"
 contains "$CALLS" '"title":"Review follow-up: Reply"'
 contains "$CALLS" '"title":"Review follow-up: Duplicate"'
 
-write_pull "$body"
+write_pull "${body//Duplicate/Stale description}"
 old_reply=${reply//Reply/Old reply}
 untrusted_reply=${reply//Reply/Untrusted reply}
 jq -n --arg old "$old_reply" --arg reply "$reply" --arg untrusted "$untrusted_reply" '
@@ -659,22 +659,35 @@ bash "$tmp/followup.sh"
 contains "$CALLS" '"title":"Review follow-up: Reply"'
 contains "$CALLS" '"title":"Review follow-up: Duplicate"'
 [[ $(grep -c '^repos/owner/repo/issues ' "$CALLS") == 2 ]] || { echo "Wrong reply or duplicate follow-ups:"; cat "$CALLS"; exit 1; }
-if grep -Eq 'Old reply|Untrusted reply' "$CALLS"; then echo "Used the wrong reply"; exit 1; fi
+if grep -Eq 'Old reply|Untrusted reply|Stale description' "$CALLS"; then echo "Used the wrong reply"; exit 1; fi
 
 jq -n --arg reply "$reply" '
   [[{id:1, created_at:"2026-01-01", user:{id:198982749, login:"Copilot"}, body:$reply},
     {id:2, created_at:"2026-01-02", user:{login:"copilot-swe-agent[bot]"},
      body:"### Review comments not fixed\n| Severity | File and line | Comment (one line) | Reason | Follow-up |\n|---|---|---|---|---|"}]]
 ' >"$COMMENTS"
-write_pull "No follow-ups"
+write_pull "$body"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 no_changes
+jq -n --arg reply "${reply//| yes |/| no |}" '[[{id:1, created_at:"2026-01-01",
+  user:{id:198982749}, body:$reply}]]' >"$COMMENTS"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+no_changes
+write_pull "No follow-ups"
 jq -n --arg reply "$reply" '[[{id:1, created_at:"2026-01-01",
   user:{login:"stranger"}, body:$reply}]]' >"$COMMENTS"
 : >"$CALLS"
 bash "$tmp/followup.sh"
 no_changes
+jq -n --arg reply "$reply" '
+  [[range(3) | {id:., created_at:"2026-01-01", user:{login:"stranger"}, body:("x" * 50000)}] +
+   [{id:4, created_at:"2026-01-02", user:{id:198982749}, body:$reply}]]
+' >"$COMMENTS"
+: >"$CALLS"
+bash "$tmp/followup.sh"
+contains "$CALLS" '"title":"Review follow-up: Reply"'
 echo '[[]]' >"$COMMENTS"
 body='### Review comments not fixed
 | Severity | File and line | Comment (one line) | Reason | Follow-up |

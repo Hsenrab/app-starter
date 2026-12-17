@@ -68,10 +68,10 @@ On a push to `main`, the `review-follow-ups` job finds the pull request merged
 by that commit. After fixing review comments, Copilot puts the
 `Review comments not fixed` table in its reply comment, even if it is empty.
 For a same-repository Copilot pull request, the job reads the latest comment
-with a valid table from Copilot or the repository owner, as well as any table
-in the pull request description. Other commenters are ignored. It considers
+with a valid table from Copilot or the repository owner, falling back to the
+pull request description if there is none. Other commenters are ignored. It considers
 at most the first three distinct rows marked `yes` in the `Follow-up` column
-(reply first) and creates an unassigned issue for each, unless an open issue
+and creates an unassigned issue for each, unless an open issue
 already has the same title.
 Titles are limited to 256 characters; the full comment is included in the issue
 body.

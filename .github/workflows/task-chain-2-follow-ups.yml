@@ -34,7 +34,7 @@ jobs:
           PR_NUMBER=$(jq -r '.number' <<<"$pull")
           comments=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100")
 
-          rows=$(jq -nc --argjson pull "$pull" --argjson comments "$comments" --arg owner "${GH_REPO%%/*}" '
+          rows=$(jq -c --argjson pull "$pull" --arg owner "${GH_REPO%%/*}" '
             def trim: gsub("^\\s+|\\s+$"; "");
             def cells: trim | gsub("^\\|+|\\|+$"; "") |
               split("(?<!\\\\)\\|"; "") | map(trim | gsub("\\\\\\|"; "|"));
@@ -69,17 +69,16 @@ jobs:
                     end) | .rows
               end
             end;
-            ($pull.body | table_rows // []) as $description |
-            ([$comments[][] |
+            ([.[][] |
               select(.user.id == 198982749 or .user.login == "copilot-swe-agent[bot]" or
                 ((.user.login // "" | ascii_downcase) == ($owner | ascii_downcase))) |
               {id, created_at, rows: (.body | table_rows)} | select(.rows != null)] |
-              sort_by(.created_at, .id) | last | .rows // []) as $reply |
-            reduce ($reply + $description)[] as $row
+              sort_by(.created_at, .id) | last | .rows) as $reply |
+            reduce ($reply // ($pull.body | table_rows) // [])[] as $row
               ([]; if any(.[]; ("Review follow-up: " + .[2])[:256] ==
                 ("Review follow-up: " + $row[2])[:256]) then . else . + [$row] end) |
             .[:3]
-          ')
+          ' <<<"$comments")
           if [[ "$rows" == '[]' ]]; then exit 0; fi
 
           base="repos/$GH_REPO"
