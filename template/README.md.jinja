@@ -33,6 +33,15 @@ It shows the current and latest release versions and updates to the latest
 `vX.Y.Z` tag. To choose a release, pass `--vcs-ref vX.Y.Z`. Resolve any
 conflicts before committing the update.
 
+## Task chain
+
+To enable automatic review and merging of finished Copilot tasks, run
+`bash scripts/setup-repo.sh OWNER/REPO --apply` from the app. This configures
+the required `check` status check on `main` and enables **Allow auto-merge**.
+Add the `COPILOT_ASSIGN_TOKEN` secret to the repository's `task-chain`
+environment with `gh secret set COPILOT_ASSIGN_TOKEN --env task-chain --repo
+OWNER/REPO`. Do not add the token as a repository or agent secret.
+
 Choose Owner or View only on the test-person page. To switch, visit <http://127.0.0.1:8000/dev/people/> and choose the other person. The choice lasts for the browser session.
 
 ## Dev container on Windows
