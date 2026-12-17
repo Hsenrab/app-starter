@@ -27,6 +27,7 @@ scripts/check
 scripts/check-all
 scripts/check-bicep
 scripts/check-shared-files
+scripts/dev-setup
 scripts/setup-repo.sh
 scripts/update-from-starter.sh
 shared/*
