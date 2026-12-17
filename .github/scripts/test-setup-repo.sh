@@ -124,6 +124,7 @@ PY
 grep -q 'Create main ruleset' "$tmp/dry-run"
 grep -q 'Rename label Hold to hold' "$tmp/dry-run"
 grep -q 'gh secret set COPILOT_ASSIGN_TOKEN --env task-chain --repo owner/repo' "$tmp/dry-run"
+grep -q 'Public repositories only: Settings > Actions > Policies' "$tmp/dry-run"
 
 : >"$CALLS"
 "${scripts[1]}" owner/repo --apply >"$tmp/apply"
@@ -145,6 +146,9 @@ assert {r["type"] for r in tags["rules"]} == {"creation", "update", "deletion"}
 assert next(r["parameters"] for r in tags["rules"] if r["type"] == "update") == {"update_allows_fetch_and_merge": False}
 assert len(state["labels"]) == 6 and state["labels"][0] == {"name": "hold", "color": "123456"}
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
+assert [c for c in calls if c[1] == "/environments/task-chain"] == [
+    ["PUT", "/environments/task-chain", {"deployment_branch_policy": {
+        "protected_branches": False, "custom_branch_policies": True}}]]
 assert calls[-1] == ["PATCH", "", {"allow_auto_merge": True}]
 assert all(any(c[1] == "/rulesets" and c[2]["name"] == name for c in calls[:-1]) for name in ("main", "release-tags"))
 state["environment"]["name"] = "Task-Chain"
@@ -176,9 +180,13 @@ PY
 python - <<'PY'
 import json, os
 state = json.load(open(os.environ["STATE"]))
+calls = [json.loads(line) for line in open(os.environ["CALLS"])]
 assert state["rulesets"][0]["bypass_actors"] == []
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
 assert state["environment"]["protection_rules"] == []
+assert [c for c in calls if c[0] == "PUT" and c[1] == "/environments/task-chain"] == [
+    ["PUT", "/environments/task-chain", {"deployment_branch_policy": {
+        "protected_branches": False, "custom_branch_policies": True}}]]
 PY
 for branch_policy in null '{"protected_branches":true,"custom_branch_policies":false}' '{"protected_branches":false,"custom_branch_policies":false}'; do
   BRANCH_POLICY="$branch_policy" python - <<'PY'

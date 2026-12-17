@@ -32,3 +32,9 @@ shared plan, with managed-identity PostgreSQL settings. Both checks validate
 Bicep offline; no Azure sign-in or resource creation runs in CI. App setup is a
 separate step. Generated apps deploy release tags through their production
 environment; checks never deploy to Azure.
+
+## HOW-04 Repository setup
+
+Repository setup previews changes unless `--apply` is given. It configures the
+task-chain environment using a deployment branch policy without requesting
+reviewers or a wait timer, and identifies the manual step for public repositories.
