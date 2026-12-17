@@ -73,8 +73,8 @@ the task chain. The expected table columns are `Severity`, `File and line`,
 
 ## One-time setup and renewal
 
-Run `scripts/setup-repo.sh OWNER/REPO` to preview the changes, then run
-`scripts/setup-repo.sh OWNER/REPO --apply` and follow the printed manual steps.
+Run `bash scripts/setup-repo.sh OWNER/REPO` to preview the changes, then run
+`bash scripts/setup-repo.sh OWNER/REPO --apply` and follow the printed manual steps.
 The authenticated `gh` account needs permission to administer the repository.
 
 The fine-grained token "copilot task chain" has a 90-day expiry and repository

@@ -47,7 +47,7 @@ def update_app(tmp_path):
 
     def run(*args):
         return subprocess.run(
-            [str(app / "scripts/update-from-starter.sh"), *args],
+            ["bash", str(app / "scripts/update-from-starter.sh"), *args],
             env=env,
             capture_output=True,
             text=True,

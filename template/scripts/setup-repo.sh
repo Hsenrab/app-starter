@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 || $# -gt 2 || ! $1 =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ( $# -eq 2 && $2 != --apply ) ]]; then
-  echo "Usage: scripts/setup-repo.sh OWNER/REPO [--apply]" >&2
+  echo "Usage: bash scripts/setup-repo.sh OWNER/REPO [--apply]" >&2
   exit 1
 fi
 

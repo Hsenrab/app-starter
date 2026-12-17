@@ -25,7 +25,7 @@ while (($#)); do
       shift
       ;;
     *)
-      echo "Usage: scripts/update-from-starter.sh [--defaults] [--vcs-ref vX.Y.Z]" >&2
+      echo "Usage: bash scripts/update-from-starter.sh [--defaults] [--vcs-ref vX.Y.Z]" >&2
       exit 1
       ;;
   esac
