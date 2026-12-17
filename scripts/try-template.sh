@@ -297,11 +297,9 @@ for path, ecosystems in dependabot_configs:
         directories_key = "directories" if "directories" in update else "directory"
         expected_update_keys = {
             "package-ecosystem", directories_key, "schedule",
-            "open-pull-requests-limit", "groups",
+            "cooldown", "open-pull-requests-limit", "groups",
         }
-        if update["package-ecosystem"] == "pip":
-            expected_update_keys.add("cooldown")
-            assert update["cooldown"]["default-days"] >= 7
+        assert update["cooldown"]["default-days"] >= 7
         assert set(update) == expected_update_keys
         assert update["schedule"] == {"interval": "monthly"}
         assert update["open-pull-requests-limit"] == 1
