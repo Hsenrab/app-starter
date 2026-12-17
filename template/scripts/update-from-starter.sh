@@ -74,7 +74,7 @@ fi
 
 printf 'Starter version: %s -> %s\n' "$current" "$ref"
 {
-  copier update "${defaults[@]}" --vcs-ref "refs/tags/$ref" .
+  PYTHONSAFEPATH=1 python -m copier update "${defaults[@]}" --vcs-ref "refs/tags/$ref" .
   conflicts="$(git diff --name-only --diff-filter=U)"
   if [[ -n "$conflicts" ]]; then
     printf 'Unresolved conflicts:\n%s\n' "$conflicts" >&2
