@@ -116,6 +116,13 @@ gh() {
           return 1
         fi ;;
       'repos/owner/repo/pulls/42') echo false ;;
+      'repos/owner/repo/pulls/42/files?per_page=100')
+        case "$SCENARIO" in
+          files_error) return 1 ;;
+          files_invalid) echo '{}' ;;
+          became_empty) echo '[[],[]]' ;;
+          *) echo '[[],[{"filename":"README.md"}]]' ;;
+        esac ;;
       'repos/owner/repo/pulls/42/merge')
         echo "merge $*" >>"$CALLS"
         [[ "$SCENARIO" != merge_failed && "$SCENARIO" != stale_review ]] || return 1 ;;
@@ -465,11 +472,11 @@ for scenario in clean ref_error; do
 done
 export TEST_KIND=finished
 # area: checks
-for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error pr_label issue_label second_page_issue late_pr_label late_issue_label label_fix create_label create_label_race create_label_error no_closing_issue closing_error closing_invalid issue_label_error; do
+for scenario in high medium missing mixed low overview_low empty final_high final_medium final_empty hold final_hold pending_checks failed_checks checks_error watch_error no_checks merge_failed auto_merge_disabled setting_error missing_commit stale_review existing_auto_merge newer_high newer_overview_high newer_clean newer_comments_error pr_label issue_label second_page_issue late_pr_label late_issue_label label_fix create_label create_label_race create_label_error no_closing_issue closing_error closing_invalid issue_label_error became_empty files_error files_invalid; do
   export SCENARIO=$scenario
   : >"$CALLS"
   rm -f "$tmp/review-requested" "$tmp/checks-finished" "$tmp/label-created"
-  if [[ "$scenario" == newer_comments_error || "$scenario" == closing_error || "$scenario" == closing_invalid || "$scenario" == issue_label_error || "$scenario" == create_label_error ]]; then
+  if [[ "$scenario" == newer_comments_error || "$scenario" == closing_error || "$scenario" == closing_invalid || "$scenario" == issue_label_error || "$scenario" == create_label_error || "$scenario" == files_error || "$scenario" == files_invalid ]]; then
     if bash "$tmp/finished.sh" >"$tmp/output" 2>&1; then
       echo "Review comments failure was accepted"; exit 1
     fi
@@ -478,7 +485,10 @@ for scenario in high medium missing mixed low overview_low empty final_high fina
   fi
   bash "$tmp/finished.sh" >"$tmp/output" 2>&1 || { cat "$tmp/output"; exit 1; }
   contains "$CALLS" request
-  if [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed || "$scenario" == label_fix ]]; then
+  if [[ "$scenario" == became_empty ]]; then
+    contains "$CALLS" 'body=Left for Hannah: this pull request changes no files.'
+    if grep -q '^merge ' "$CALLS"; then echo "Merged an empty pull request"; exit 1; fi
+  elif [[ "$scenario" == high || "$scenario" == medium || "$scenario" == missing || "$scenario" == mixed || "$scenario" == label_fix ]]; then
     contains "$CALLS" 'labels[]=review-fixed'
     contains "$CALLS" "body=@copilot Please fix the Copilot code review comments using the rules in .github/instructions/shared-review-fixes.instructions.md, and fill in the 'Review comments not fixed' table in the pull request description."
     [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected finished-task calls:"; cat "$CALLS"; exit 1; }

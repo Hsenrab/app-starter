@@ -64,6 +64,7 @@ else
 fi
 "$root/.github/scripts/test-setup-repo.sh"
 "$root/.github/scripts/test-finished-task.sh"
+bash "$root/.github/scripts/test-next-task.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/template"
