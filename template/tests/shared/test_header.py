@@ -33,10 +33,21 @@ def test_app_nav_overrides_default_and_hides_owner_links(client, tmp_path, monke
         '<a href="/all/">Everyone</a>'
         '{% if person.level == "owner" %}<a href="/owner/">Owner link</a>{% endif %}'
     )
+    other_app = tmp_path / "other_menu_test_app"
+    (other_app / "templates").mkdir(parents=True)
+    (other_app / "__init__.py").write_text("")
+    (other_app / "templates" / "nav.html").write_text("Other menu")
     monkeypatch.syspath_prepend(str(tmp_path))
 
-    assert get_template("nav.html").origin.name.endswith("shared/defaults/nav.html")
-    with override_settings(INSTALLED_APPS=[*settings.INSTALLED_APPS, "menu_test_app"]):
+    with override_settings(INSTALLED_APPS=[]):
+        assert get_template("nav.html").origin.name.endswith("shared/defaults/nav.html")
+    with override_settings(
+        INSTALLED_APPS=[
+            "menu_test_app",
+            "other_menu_test_app",
+            *settings.INSTALLED_APPS,
+        ]
+    ):
         assert get_template("nav.html").origin.name == str(templates / "nav.html")
         for email, owner_link in (
             ("owner@example.invalid", True),
