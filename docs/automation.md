@@ -65,10 +65,14 @@ already have it enabled. The job also disables any existing auto-merge before
 requesting a review.
 
 On a push to `main`, the `review-follow-ups` job finds the pull request merged
-by that commit. For a same-repository Copilot pull request, it reads the
-`Review comments not fixed` table in its description. It considers
-at most the first three rows marked `yes` in the `Follow-up` column and creates
-an unassigned issue for each, unless an open issue already has the same title.
+by that commit. After fixing review comments, Copilot puts the
+`Review comments not fixed` table in its reply comment, even if it is empty.
+For a same-repository Copilot pull request, the job reads the latest comment
+with a valid table from Copilot or the repository owner, falling back to the
+pull request description if there is none. Other commenters are ignored. It considers
+at most the first three distinct rows marked `yes` in the `Follow-up` column
+and creates an unassigned issue for each, unless an open issue
+already has the same title.
 Titles are limited to 256 characters; the full comment is included in the issue
 body.
 Each issue has the `from-review` label, and High-severity issues also have
