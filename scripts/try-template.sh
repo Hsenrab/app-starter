@@ -7,7 +7,7 @@ if [[ "$(copier --version)" != "copier 9.19.1" ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-"$root/template/scripts/check-bicep" "$root"
+bash "$root/template/scripts/check-bicep" "$root"
 # area: checks
 if command -v pwsh >/dev/null 2>&1; then
   SHARED_INFRA_SCRIPT="$root/shared-infra/deploy.ps1" pwsh -NoProfile -Command '
@@ -109,6 +109,7 @@ done
 echo "Accent colour contrast checked"
 
 copier copy --defaults "${answers[@]}" "$tmp/template" "$tmp/app"
+find "$tmp/app" -type f -exec chmod a-x {} +
 files=(
   .copier-answers.yml
   .gitattributes
@@ -318,10 +319,10 @@ assert workflow["on"]["push"]["branches"] == ["main"]
 job = workflow["jobs"]["check"]
 assert "template-update" in job["env"]["TEMPLATE_UPDATE"]
 assert job["steps"][0]["with"]["fetch-depth"] == "0"
-checks = {step["run"]: step["if"] for step in job["steps"] if step.get("run", "").startswith("scripts/check")}
+checks = {step["run"]: step["if"] for step in job["steps"] if step.get("run", "").startswith("bash scripts/check")}
 assert checks == {
-    "scripts/check": "github.event_name == 'pull_request' && github.base_ref != 'main'",
-    "scripts/check-all": "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.base_ref == 'main'",
+    "bash scripts/check": "github.event_name == 'pull_request' && github.base_ref != 'main'",
+    "bash scripts/check-all": "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.base_ref == 'main'",
 }
 print("Generated workflow check routing verified")
 starter = [
@@ -365,14 +366,14 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
-  scripts/check-all
+  bash scripts/check-all
 )
 
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
   printf 'this is not valid bicep\n' > broken.bicep
-  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+  if bash scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Broken Bicep was accepted" >&2
     exit 1
   fi
@@ -381,7 +382,7 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
 
   # area: checks
   printf 'this is not valid bicep\n' > infra/broken.bicep
-  if scripts/check >"$tmp/check.log" 2>&1; then
+  if bash scripts/check >"$tmp/check.log" 2>&1; then
     echo "Broken app infrastructure was accepted by check" >&2
     exit 1
   fi
@@ -389,7 +390,7 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
   rm infra/broken.bicep
 
   printf 'def test_unlabelled():\n    assert True\n' > tests/badges/test_unlabelled.py
-  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+  if bash scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Unlabelled test was accepted" >&2
     exit 1
   fi
@@ -403,7 +404,7 @@ from django.db import models
 class PendingModel(models.Model):
     name = models.CharField(max_length=100)
 EOF
-  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+  if bash scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Model change without a migration was accepted" >&2
     exit 1
   fi
@@ -415,7 +416,7 @@ EOF
   printf '\n# Shared change\n' >> .gitattributes
   git add .gitattributes
   git commit -qm "Change starter-owned file"
-  if scripts/check-all >"$tmp/check-all.log" 2>&1; then
+  if bash scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Starter-owned change was accepted by check-all" >&2
     exit 1
   fi
@@ -428,12 +429,12 @@ EOF
   printf '\n# Dependabot ownership test\n' >> .github/workflows/check.yml
   git add requirements/shared.txt .github/workflows/check.yml
   git commit -qm "Update shared requirements and workflow action"
-  DEPENDABOT_UPDATE=1 scripts/check-all
+  DEPENDABOT_UPDATE=1 bash scripts/check-all
 
   printf '\n# Unrelated starter-owned change\n' >> .gitattributes
   git add .gitattributes
   git commit -qm "Change unrelated starter-owned file"
-  if DEPENDABOT_UPDATE=1 scripts/check-all >"$tmp/check-all.log" 2>&1; then
+  if DEPENDABOT_UPDATE=1 bash scripts/check-all >"$tmp/check-all.log" 2>&1; then
     echo "Dependabot update bypassed an unrelated starter-owned file" >&2
     exit 1
   fi
@@ -484,12 +485,12 @@ git -C "$tmp/app" commit -qm "App changes"
   printf '\nApp change\n' >> README.md
   git add README.md
   git commit -qm "Change app-owned file"
-  scripts/check-shared-files
+  bash scripts/check-shared-files
   printf '\n# Shared change\n' >> .gitattributes
   printf '\n# Shared change\n' >> config/settings.py
   git add .gitattributes config/settings.py
   git commit -qm "Change starter-owned files"
-  if scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
+  if bash scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
     echo "Starter-owned changes were accepted" >&2
     exit 1
   fi
@@ -497,7 +498,7 @@ git -C "$tmp/app" commit -qm "App changes"
   grep -Fq 'config/settings.py' "$tmp/shared-check.log"
   git mv config/settings.py config/renamed.py
   git commit -qm "Rename starter-owned file"
-  if TEMPLATE_UPDATE=0 scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
+  if TEMPLATE_UPDATE=0 bash scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
     echo "Renamed starter-owned file was accepted" >&2
     exit 1
   fi
@@ -505,19 +506,19 @@ git -C "$tmp/app" commit -qm "App changes"
   printf 'README.md\n' > shared/starter-owned.txt
   git add shared/starter-owned.txt
   git commit -qm "Change ownership list"
-  if scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
+  if bash scripts/check-shared-files "$base" >"$tmp/shared-check.log" 2>&1; then
     echo "Changed ownership list bypassed the check" >&2
     exit 1
   fi
   grep -Fq 'shared/starter-owned.txt' "$tmp/shared-check.log"
   grep -Fq 'config/settings.py' "$tmp/shared-check.log"
-  if scripts/check-shared-files missing-base >"$tmp/shared-check.log" 2>&1; then
+  if bash scripts/check-shared-files missing-base >"$tmp/shared-check.log" 2>&1; then
     echo "Missing base was accepted" >&2
     exit 1
   fi
-  TEMPLATE_UPDATE=1 scripts/check-shared-files "$base"
+  TEMPLATE_UPDATE=1 bash scripts/check-shared-files "$base"
   git switch -qc template-update/test
-  scripts/check-shared-files "$base"
+  bash scripts/check-shared-files "$base"
   git switch -q check-shared-test
   git reset -q --hard "$base"
 )
@@ -529,7 +530,7 @@ git -C "$tmp/template" commit -qm "Update template"
 git -C "$tmp/template" tag v0.2.0
 (
   cd "$tmp/app"
-  scripts/update-from-starter.sh --defaults
+  bash scripts/update-from-starter.sh --defaults
   git add .
   git commit -qm "Apply starter release"
 )
