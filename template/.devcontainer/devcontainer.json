@@ -5,7 +5,7 @@
   "workspaceFolder": "/workspaces/app",
   "remoteUser": "vscode",
   "forwardPorts": [8000],
-  "containerEnv": {
+  "remoteEnv": {
     "HOST_PIP_INDEX_URL": "${localEnv:PIP_INDEX_URL}"
   },
   "postCreateCommand": "bash scripts/dev-setup",

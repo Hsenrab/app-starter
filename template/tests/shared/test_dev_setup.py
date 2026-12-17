@@ -66,5 +66,5 @@ def test_setup_reports_failure_and_stops(setup_runner, failure):
 
 def test_devcontainer_passes_host_index_to_setup():
     config = json.loads((ROOT / ".devcontainer/devcontainer.json").read_text())
-    assert config["containerEnv"]["HOST_PIP_INDEX_URL"] == "${localEnv:PIP_INDEX_URL}"
+    assert config["remoteEnv"]["HOST_PIP_INDEX_URL"] == "${localEnv:PIP_INDEX_URL}"
     assert config["postCreateCommand"] == "bash scripts/dev-setup"
