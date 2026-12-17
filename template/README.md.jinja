@@ -35,11 +35,21 @@ conflicts before committing the update.
 
 Choose Owner or View only on the test-person page. To switch, visit <http://127.0.0.1:8000/dev/people/> and choose the other person. The choice lasts for the browser session.
 
-To use the dev container on Windows:
+## Dev container on Windows
 
 1. Install and start Docker Desktop, and install VS Code and its Dev Containers extension.
-2. Open the generated app folder in VS Code and select **Dev Containers: Reopen in Container**.
-3. Wait for the container to build and install dependencies and run migrations.
-4. In the container terminal, run `python manage.py runserver 0.0.0.0:8000` and open <http://localhost:8000/>.
+2. If your network requires a Python package mirror, run `setx PIP_INDEX_URL "your-mirror-address"` in Windows, using your network's mirror address without credentials. Restart VS Code so it picks up the setting. Otherwise leave it unset.
+3. Open the generated app folder in VS Code and select **Dev Containers: Reopen in Container**.
+4. Wait for the container to build, install dependencies and run migrations.
+5. In the container terminal, run `python manage.py runserver 0.0.0.0:8000` and open <http://localhost:8000/>.
 
 The app container runs as `linux/amd64`; ARM computers need x86-64 emulation in Docker.
+If the container fails to start with `distro mount service ... .sock: no such file`,
+untick **Dev › Containers: Mount Wayland Socket** in VS Code settings.
+
+If installation reports `Could not find a version ... (from versions: none)` for
+a brand-new release, the mirror may still be holding it back; wait a few days.
+Before merging a Dependabot Python pull request, run
+`python -m pip install --dry-run -r requirements.txt` in the container. Check that
+the proposed versions are available (the output ends with `Would install` when
+there are packages to install).

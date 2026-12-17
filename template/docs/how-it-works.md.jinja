@@ -74,3 +74,9 @@ identity permission to read it, and keep the reference stable across redeploys.
 Create the web app identity and database login and allow its outbound IPs
 through the PostgreSQL firewall before the first release. No deploy runs in
 checks or in the starter's CI.
+
+## HOW-06 Setting up the dev container
+
+On first open, the dev container uses the host's `PIP_INDEX_URL`, when set, for
+its Python package installs and later pip commands. It installs requirements and
+runs migrations; setup failures point to the README's dev container section.
