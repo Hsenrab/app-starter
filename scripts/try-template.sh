@@ -7,6 +7,16 @@ if [[ "$(copier --version)" != "copier 9.19.1" ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+task_chain_files=(
+  .github/workflows/task-chain-1-review.yml
+  .github/workflows/task-chain-2-follow-ups.yml
+  .github/workflows/task-chain-3-next-task.yml
+  .github/scripts/next-task.sh
+)
+for file in "${task_chain_files[@]}"; do
+  cmp "$root/$file" "$root/template/$file"
+done
+echo "Task-chain template files match the starter"
 bash "$root/template/scripts/check-bicep" "$root"
 # area: checks
 if command -v pwsh >/dev/null 2>&1; then
@@ -69,15 +79,26 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/template"
 tar -C "$root" --exclude=.git -cf - . | tar -C "$tmp/template" -xf -
-
 git -C "$tmp/template" init -q
 git -C "$tmp/template" config user.name "Template test"
 git -C "$tmp/template" config user.email "template-test@example.invalid"
 git -C "$tmp/template" add .
-git -C "$tmp/template" commit -qm "Initial template"
-git -C "$tmp/template" tag v0.1.0
+git -C "$tmp/template" commit -qm "Current template"
 
 answers=(-d app_name=badges -d "app_title=Badges 😀 &" -d "description=Track badges")
+copier copy --defaults --vcs-ref HEAD "${answers[@]}" "$tmp/template" "$tmp/fresh-app"
+for file in "${task_chain_files[@]}"; do
+  cmp "$root/template/$file" "$tmp/fresh-app/$file"
+  rm "$tmp/template/template/$file"
+done
+grep -Fqx '.github/scripts/next-task.sh' "$tmp/fresh-app/shared/starter-owned.txt"
+grep -Fqx '.github/workflows/*' "$tmp/fresh-app/shared/starter-owned.txt"
+echo "Fresh app includes the starter-owned task-chain files"
+
+git -C "$tmp/template" add -u
+git -C "$tmp/template" commit -qm "Older template"
+git -C "$tmp/template" tag v0.1.0
+
 if copier copy --defaults -d app_name=Bad-Name -d "app_title=Badge tracker" \
   -d "description=Track badges" "$tmp/template" "$tmp/invalid" >"$tmp/invalid.log" 2>&1; then
   echo "Invalid app_name was accepted" >&2
@@ -525,6 +546,10 @@ git -C "$tmp/app" commit -qm "App changes"
 echo "Shared-files check and template-update exceptions passed"
 
 printf '\n# Template update\n' >> "$tmp/template/template/.gitattributes"
+for file in "${task_chain_files[@]}"; do
+  mkdir -p "$tmp/template/template/$(dirname "$file")"
+  cp "$root/$file" "$tmp/template/template/$file"
+done
 git -C "$tmp/template" add .
 git -C "$tmp/template" commit -qm "Update template"
 git -C "$tmp/template" tag v0.2.0
@@ -538,6 +563,13 @@ chmod +x "$tmp/no-bare-copier/copier"
   git commit -qm "Apply starter release"
 )
 copier update --defaults "$tmp/app"
+
+for file in "${task_chain_files[@]}"; do
+  cmp "$root/$file" "$tmp/app/$file"
+done
+grep -Fqx '.github/scripts/next-task.sh' "$tmp/app/shared/starter-owned.txt"
+grep -Fqx '.github/workflows/*' "$tmp/app/shared/starter-owned.txt"
+echo "Task-chain files added to the existing app without conflicts"
 
 for file in "${owned[@]}"; do
   if [[ -f "$tmp/expected/$file" ]]; then
