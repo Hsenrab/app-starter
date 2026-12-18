@@ -197,6 +197,42 @@ epic=$(jq -er --arg repo "$GH_REPO" '
     .data.repository.issue // error("Feature not found") |
     .parent | if .repository.nameWithOwner == $repo and .issueType.name == "Epic" then .number else "" end
   ' <<<"$feature")
+unparented=$(jq -r '.data.repository.issue.parent == null' <<<"$feature")
+
+blocking=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE_NUMBER/dependencies/blocking?per_page=100")
+blocked_candidates=$(jq -r --arg repo "/repos/$GH_REPO" \
+  '[.[][] | select(.state == "open" and .type.name == "Task" and (.assignees | length) == 0 and (.repository_url | endswith($repo))) | .number] | sort | .[]' <<<"$blocking")
+while IFS= read -r candidate; do
+  [[ -n "$candidate" ]] || continue
+  # shellcheck disable=SC2016
+  candidate_issue=$(gh api graphql -f query='
+    query CandidateParent($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) {
+        issue(number: $number) {
+          parent {
+            number state issueType { name } repository { nameWithOwner }
+            parent { number repository { nameWithOwner } issueType { name } }
+          }
+        }
+      }
+    }' -f owner="$owner" -f repo="$repo" -F number="$candidate")
+  candidate_feature=$(jq -er --arg repo "$GH_REPO" --arg epic "$epic" --argjson unparented "$unparented" --argjson parent "$parent" '
+    .data.repository.issue // error("Candidate not found") | .parent |
+    if .number != $parent and .state == "OPEN" and .issueType.name == "Feature"
+      and .repository.nameWithOwner == $repo and
+      (if $epic != "" then
+        (.parent.number | tostring) == $epic and .parent.repository.nameWithOwner == $repo and .parent.issueType.name == "Epic"
+       else $unparented and .parent == null end)
+    then .number else "" end
+  ' <<<"$candidate_issue")
+  [[ -n "$candidate_feature" ]] || continue
+  eligible "$candidate_feature" feature || continue
+  if eligible "$candidate"; then
+    start_task "$candidate" "Started automatically after #$ISSUE_NUMBER was completed (it was blocking this task)."
+    exit 0
+  fi
+done <<<"$blocked_candidates"
+
 if [[ "$open_tasks" == false && -n "$epic" ]]; then
     cursor=
     after_feature=false
@@ -235,41 +271,3 @@ if [[ "$open_tasks" == false && -n "$epic" ]]; then
       cursor=$(jq -er '.pageInfo.endCursor // error("Missing epic sub-issue cursor")' <<<"$connection")
     done
 fi
-
-blocking=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE_NUMBER/dependencies/blocking?per_page=100")
-blocked_candidates=$(jq -r --arg repo "/repos/$GH_REPO" \
-  '[.[][] | select(.state == "open" and .type.name == "Task" and (.assignees | length) == 0 and (.repository_url | endswith($repo))) | .number] | sort | .[]' <<<"$blocking")
-while IFS= read -r candidate; do
-  [[ -n "$candidate" ]] || continue
-  # shellcheck disable=SC2016
-  candidate_issue=$(gh api graphql -f query='
-    query CandidateParent($owner: String!, $repo: String!, $number: Int!) {
-      repository(owner: $owner, name: $repo) {
-        issue(number: $number) {
-          parent {
-            number state issueType { name } repository { nameWithOwner }
-            parent { number repository { nameWithOwner } issueType { name } }
-          }
-        }
-      }
-    }' -f owner="$owner" -f repo="$repo" -F number="$candidate")
-  same_parent=$(jq -e --arg repo "$GH_REPO" --argjson parent "$parent" \
-    '.data.repository.issue // error("Candidate not found") | .parent.number == $parent and .parent.repository.nameWithOwner == $repo' <<<"$candidate_issue") || {
-    [[ "$same_parent" == false ]] || exit 1
-  }
-  [[ "$same_parent" == false ]] || continue
-  if [[ -n "${epic:-}" ]]; then
-    candidate_feature=$(jq -er --arg repo "$GH_REPO" --argjson epic "$epic" '
-      .data.repository.issue.parent |
-      if .state == "OPEN" and .issueType.name == "Feature" and .repository.nameWithOwner == $repo
-        and .parent.number == $epic and .parent.repository.nameWithOwner == $repo
-        and .parent.issueType.name == "Epic" then .number else "" end
-    ' <<<"$candidate_issue")
-    [[ -n "$candidate_feature" ]] || continue
-    eligible "$candidate_feature" feature || continue
-  fi
-  if eligible "$candidate"; then
-    start_task "$candidate" "Started automatically after #$ISSUE_NUMBER was completed (it was blocking this task)."
-    break
-  fi
-done <<<"$blocked_candidates"

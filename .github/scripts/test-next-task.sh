@@ -229,19 +229,19 @@ gh() {
       jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
         data: {repository: {issue: {subIssues: {
           nodes: ((if $scenario == "epic_open_fallback" then .tasks[1:2]
-                   elif ($scenario | startswith("epic")) or $scenario == "no_tasks" or $scenario == "already_commented" or (["cross_no_tasks", "cross_filtered", "cross_limit"] | index($scenario)) then .tasks[:1]
+                   elif ($scenario | startswith("epic")) or ($scenario | startswith("cross_feature_")) or $scenario == "no_tasks" or $scenario == "already_commented" or (["cross_no_tasks", "cross_filtered", "cross_limit"] | index($scenario)) then .tasks[:1]
                    elif $scenario == "all_blocked" then .tasks[2:4]
                    elif $scenario == "only_assigned" then .tasks[1:2]
                    elif $scenario == "only_held" then .tasks[2:4]
                    elif $scenario == "only_remote" then .tasks[4:5]
                    elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
                   if $scenario == "remote_task" or $scenario == "only_remote" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
-          pageInfo: {hasNextPage: ($cursor == "" and ($scenario | startswith("epic") | not) and (["no_tasks", "already_commented", "cross_no_tasks", "cross_filtered", "cross_limit", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
+          pageInfo: {hasNextPage: ($cursor == "" and ($scenario | startswith("epic") | not) and ($scenario | startswith("cross_feature_") | not) and (["no_tasks", "already_commented", "cross_no_tasks", "cross_filtered", "cross_limit", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
     *FeatureParent*)
       case "$SCENARIO" in
-        epic_remote_parent) echo '{"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"other/repo"},"issueType":{"name":"Epic"}}}}}}' ;;
+        epic_remote_parent|epic_remote_fallback) echo '{"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"other/repo"},"issueType":{"name":"Epic"}}}}}}' ;;
         epic*) echo '{"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"owner/repo"},"issueType":{"name":"Epic"}}}}}}' ;;
         *) echo '{"data":{"repository":{"issue":{"parent":null}}}}' ;;
       esac ;;
@@ -262,7 +262,10 @@ gh() {
       fi
       jq --arg number "$number" --arg cursor "$cursor" --arg scenario "$SCENARIO" '{
         data: {repository: {issue: {labels: {
-          nodes: (if $number == "33" or $number == "51" or ($scenario | startswith("epic")) and $number == "11" then [{"name":"hold"}]
+          nodes: (if $number == "60" and $scenario == "cross_feature_hold" then [{"name":"hold"}]
+                  elif $number == "60" and $scenario == "cross_feature_check" then [{"name":"check-with-me"}]
+                  elif $number == "11" and ($scenario | startswith("cross_")) then []
+                  elif $number == "33" or $number == "51" or ($scenario | startswith("epic")) and $number == "11" then [{"name":"hold"}]
                   elif $number == "34" or $number == "52" then [{"name":"waiting-for-me"}]
                   elif ($scenario | startswith("epic")) and $number == "12" then (if $cursor == "" then [] else [{"name":"check-with-me"}] end)
                   elif ($scenario | startswith("epic")) then []
@@ -272,16 +275,24 @@ gh() {
         }}}}
       }' "$FIXTURE" ;;
     *CandidateParent*)
-      if [[ "$SCENARIO" == epic_fallback || "$SCENARIO" == epic_open_fallback ]]; then
+      if [[ "$SCENARIO" == epic_fallback || "$SCENARIO" == epic_open_fallback || "$SCENARIO" == epic_priority ]]; then
         jq -n --arg number "$number" '{data:{repository:{issue:{parent:{
           number:(if $number == "30" then 11 else 9 end), state:"OPEN", issueType:{name:"Feature"},
           repository:{nameWithOwner:"owner/repo"},
           parent:{number:(if $number == "31" then 2 else 1 end), issueType:{name:"Epic"}, repository:{nameWithOwner:"owner/repo"}}
         }}}}}'
+      elif [[ "$SCENARIO" == cross_feature_* || "$SCENARIO" == epic_remote_fallback ]]; then
+        jq -n --arg scenario "$SCENARIO" '{data:{repository:{issue:{parent:{
+          number:60, state:(if $scenario == "cross_feature_closed" then "CLOSED" else "OPEN" end),
+          issueType:{name:"Feature"}, repository:{nameWithOwner:"owner/repo"},
+          parent:(if $scenario == "cross_feature_epic" or $scenario == "cross_feature_remote" then
+            {number:1, issueType:{name:"Epic"}, repository:{nameWithOwner:(if $scenario == "cross_feature_remote" then "other/repo" else "owner/repo" end)}}
+            else null end)
+        }}}}}'
       elif [[ "$number" == 39 ]]; then
         echo '{"data":{"repository":{"issue":{"parent":{"number":10,"repository":{"nameWithOwner":"owner/repo"}}}}}}'
       else
-        echo '{"data":{"repository":{"issue":{"parent":{"number":11,"repository":{"nameWithOwner":"owner/repo"}}}}}}'
+        echo '{"data":{"repository":{"issue":{"parent":{"number":11,"state":"OPEN","issueType":{"name":"Feature"},"repository":{"nameWithOwner":"owner/repo"},"parent":null}}}}}'
       fi ;;
     *)
       case "$endpoint" in
@@ -298,8 +309,10 @@ gh() {
           fi ;;
         *'/dependencies/blocking?per_page=100')
           if [[ "$SCENARIO" == blocking_error ]]; then return 1; fi
-          if [[ "$SCENARIO" == epic_fallback || "$SCENARIO" == epic_open_fallback ]]; then
+          if [[ "$SCENARIO" == epic_fallback || "$SCENARIO" == epic_open_fallback || "$SCENARIO" == epic_priority ]]; then
             jq -n '[[30, 31, 32, 40] | map({number:., state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"})]'
+          elif [[ "$SCENARIO" == cross_feature_* ]]; then
+            echo '[[{"number":30,"state":"open","type":{"name":"Task"},"assignees":[],"repository_url":"https://api.github.com/repos/owner/repo"}]]'
           elif [[ "$SCENARIO" == cross_* ]]; then
             jq -n --arg scenario "$SCENARIO" 'def task($n): {number:$n, state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"};
               [[task(40), task(32), task(33), task(34), (task(35) | .assignees=[{}]),
@@ -418,6 +431,14 @@ no_changes
 contains "$tmp/output" 'Would assign #30 to Copilot (base branch: main).'
 if grep -Fq 'Would assign #31' "$tmp/output"; then echo "Started more than one task"; exit 1; fi
 
+for scenario in cross_feature_closed cross_feature_hold cross_feature_check cross_feature_epic cross_feature_remote epic_remote_fallback; do
+  run "$scenario"
+  [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Ineligible fallback feature: $scenario"; cat "$CALLS"; exit 1; }
+  contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+done
+run cross_feature_valid
+contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
+
 # area: task-chain
 run epic
 contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
@@ -430,6 +451,9 @@ run epic_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 contains "$CALLS" 'comment repos/owner/repo/issues/40/comments body=Started automatically after #21 was completed (it was blocking this task).'
 [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected fallback writes"; cat "$CALLS"; exit 1; }
+run epic_priority
+contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
+[[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected priority writes"; cat "$CALLS"; exit 1; }
 run epic_open_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected open-feature fallback writes"; cat "$CALLS"; exit 1; }

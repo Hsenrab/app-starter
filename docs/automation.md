@@ -8,9 +8,10 @@ whole number of at least 1 to change that limit; an invalid value stops the
 chain. It only advances local Task and Feature issues. Next-task jobs are
 queued without blocking pull request review jobs, so each completed Task
 closure is processed. Once no open Task sub-issues remain, it comments on
-the Feature once. It then looks at later Features in the same Epic's sub-issue
-order, skipping closed Features and those labelled `hold` or `check-with-me`.
-It starts the first eligible Task in the first Feature where one can start.
+the Feature once. If no directly unblocked task can start, it then looks at
+later Features in the same Epic's sub-issue order, skipping closed Features and
+those labelled `hold` or `check-with-me`. It starts the first eligible Task in
+the first Feature where one can start.
 The assignment uses `main` by default; set the repository variable
 `TASK_BASE_BRANCH` to use another base branch.
 
@@ -18,9 +19,9 @@ Tasks can use GitHub's **Blocked by** relationships to name prerequisites. The
 chain skips a task while any blocker is open; closed blockers do not prevent
 assignment. If no task in the same Feature can start, the chain starts the
 first eligible local Task directly unblocked by the completed Task, in issue
-number order. After a Feature finishes, the Epic's next Feature takes priority.
-When the current Feature has an Epic, the blocker fallback stays within that
-Epic and respects Feature labels.
+number order. Its Feature must be open and have neither `hold` nor
+`check-with-me`. The blocker fallback stays within the current Epic, or between
+Features with no parent when the current Feature has no parent.
 It starts at most one task per completion, subject to the configured limit.
 If open tasks remain but none can start, it waits without
 posting the completion comment. Closing a blocker in another repository does
