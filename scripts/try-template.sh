@@ -384,11 +384,32 @@ git -C "$tmp/app" add .
 git -C "$tmp/app" commit -qm "Initial app"
 git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
 
+# area: checks
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
   bash scripts/check-all
+  find . -path ./.git -prune -o -type f -exec chmod a+x {} +
+  bash scripts/check-all
+  find . -path ./.git -prune -o -type f -exec chmod a-x {} +
 )
+
+printf '#!/usr/bin/env python\n' > "$tmp/shebang.py"
+chmod a-x "$tmp/shebang.py"
+ruff check --config "$tmp/app/ruff.toml" "$tmp/shebang.py"
+printf 'pass\n' > "$tmp/shebang.py"
+chmod a+x "$tmp/shebang.py"
+ruff check --config "$tmp/app/ruff.toml" "$tmp/shebang.py"
+printf '#!/usr/bin/env bash\n' > "$tmp/shebang003.py"
+printf ' #!/usr/bin/env python\n' > "$tmp/shebang004.py"
+printf '# comment\n#!/usr/bin/env python\n' > "$tmp/shebang005.py"
+for rule in 003 004 005; do
+  if ruff check --config "$tmp/app/ruff.toml" --extend-select "EXE$rule" "$tmp/shebang$rule.py" > "$tmp/ruff.log" 2>&1; then
+    echo "EXE$rule did not catch an invalid shebang" >&2
+    exit 1
+  fi
+  grep -q "EXE$rule" "$tmp/ruff.log"
+done
 
 (
   cd "$tmp/app"
