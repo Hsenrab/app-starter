@@ -89,6 +89,7 @@ the task chain. The expected table columns are `Severity`, `File and line`,
 Run `bash scripts/setup-repo.sh OWNER/REPO` to preview the changes, then run
 `bash scripts/setup-repo.sh OWNER/REPO --apply` and follow the printed manual steps.
 The authenticated `gh` account needs permission to administer the repository.
+The public-repository policy check also needs `jq` installed.
 
 The fine-grained token "copilot task chain" has a 90-day expiry and repository
 permissions: Metadata read-only; Actions, Contents, Issues, and Pull requests
@@ -102,6 +103,13 @@ when it is ready; another completed task or a manually dispatched run is needed
 to trigger the chain again. To leave a finished task for Hannah to try and
 merge, add `check-with-me` to its issue or pull request; the chain still
 reviews it and requests any fix round.
+
+## Task chain doesn't react
+
+Look in Actions for a **Startup failure** on **Task chain 1: review**. For a
+public repository, check **Settings > Actions > Policies** and allow
+`pull_request_target` for `.github/workflows/task-chain-1-review.yml`. Check
+inherited policies too; setup cannot confirm every workflow pattern or parent policy.
 
 ## Test before enabling
 
