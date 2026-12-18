@@ -37,7 +37,8 @@ environment; checks never deploy to Azure.
 
 Repository setup previews changes unless `--apply` is given. It configures the
 task-chain environment using a deployment branch policy without requesting
-reviewers or a wait timer, and identifies the manual step for public repositories.
+reviewers or a wait timer. For public repositories it checks whether an Actions
+event policy allows the review workflow and identifies the manual policy step.
 
 ## HOW-05 Updating generated apps
 

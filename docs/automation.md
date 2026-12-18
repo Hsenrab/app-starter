@@ -100,6 +100,13 @@ to trigger the chain again. To leave a finished task for Hannah to try and
 merge, add `check-with-me` to its issue or pull request; the chain still
 reviews it and requests any fix round.
 
+## Task chain doesn't react
+
+Look in Actions for a **Startup failure** on **Task chain 1: review**. For a
+public repository, check **Settings > Actions > Policies** and allow
+`pull_request_target` for `.github/workflows/task-chain-1-review.yml`. Check
+inherited policies too; setup cannot confirm every workflow pattern or parent policy.
+
 ## Test before enabling
 
 In Actions → Task chain 3: start next task → Run workflow, select the `main` branch (manual

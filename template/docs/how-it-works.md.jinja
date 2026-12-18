@@ -24,6 +24,12 @@ GitHub runs `scripts/check` on pull requests to other branches and `scripts/chec
 `bash scripts/update-from-starter.sh` shows the current and target versions, updates
 from a release tag, and stops if Git reports unresolved conflicts.
 
+## HOW-07 Repository setup
+
+`bash scripts/setup-repo.sh OWNER/REPO` previews repository setup. For public
+repositories it checks whether an Actions event policy allows the task-chain
+review workflow and identifies the manual policy step.
+
 ## HOW-04 Azure resources
 
 `infra/main.bicep` describes this app's Linux Python web app in its own resource

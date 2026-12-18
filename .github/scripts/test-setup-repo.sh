@@ -16,8 +16,8 @@ import sys
 
 args = sys.argv[1:]
 assert args.pop(0) == "api"
-assert not ("--slurp" in args and "--jq" in args)
 paginate = "--paginate" in args
+slurp = "--slurp" in args
 method = "GET"
 query = None
 endpoint = None
@@ -51,6 +51,10 @@ if method == "GET":
         result = next(r for r in state["rulesets"] if r["id"] == int(endpoint.rsplit("/", 1)[1]))
     elif endpoint == "/labels":
         result = state["labels"]
+    elif endpoint == "/actions/policies":
+        if os.environ.get("FAIL_ACTIONS_POLICY_READ"):
+            sys.exit(1)
+        result = state["actions_policies"]
     elif endpoint == "/environments":
         result = [state["environment"]] if state["environment"] else []
     elif endpoint == "/environments/task-chain":
@@ -95,12 +99,14 @@ else:
 
 if paginate:
     pages = [[], result[:1], result[1:], []]
-    key = {"/environments": "environments",
+    key = {"/environments": "environments", "/actions/policies": "policies",
            "/environments/task-chain/deployment-branch-policies": "branch_policies"}.get(endpoint)
     if key:
         pages = [{key: page} for page in pages]
 else:
     pages = [result]
+if slurp:
+    pages = [pages]
 for page in pages:
     if query:
         subprocess.run(["jq", "-r", query], input=json.dumps(page), text=True, check=True)
@@ -111,7 +117,7 @@ chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 
 cat >"$STATE" <<'JSON'
-{"repo":{"default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true,"delete_branch_on_merge":false,"allow_auto_merge":false},"rulesets":[],"labels":[{"name":"Hold","color":"123456"}],"environment":null,"policies":[]}
+{"repo":{"default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true,"delete_branch_on_merge":false,"allow_auto_merge":false,"private":false},"rulesets":[],"labels":[{"name":"Hold","color":"123456"}],"environment":null,"policies":[],"actions_policies":[]}
 JSON
 
 scripts=("$root/scripts/setup-repo.sh" "$root/template/scripts/setup-repo.sh")
@@ -125,6 +131,7 @@ grep -q 'Create main ruleset' "$tmp/dry-run"
 grep -q 'Rename label Hold to hold' "$tmp/dry-run"
 grep -q 'gh secret set COPILOT_ASSIGN_TOKEN --env task-chain --repo owner/repo' "$tmp/dry-run"
 grep -q 'Public repositories only: Settings > Actions > Policies' "$tmp/dry-run"
+grep -q 'pull_request_target is not allowed for task-chain-1-review.yml' "$tmp/dry-run"
 
 : >"$CALLS"
 "${scripts[1]}" owner/repo --apply >"$tmp/apply"
@@ -217,4 +224,69 @@ if "${scripts[0]}" owner/repo --wrong >/dev/null 2>&1; then
   echo "Invalid option accepted" >&2
   exit 1
 fi
+
+for script in "${scripts[@]}"; do
+  for scenario in allowed all-workflows no-target excluded wrong-workflow disabled blocked inherited glob malformed; do
+    SCENARIO="$scenario" python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+scenario = os.environ["SCENARIO"]
+policy = {"source_type": "Repository", "enforcement": "active",
+          "conditions": {"workflow_path": {"include": [".github/workflows/task-chain-1-review.yml"], "exclude": []}},
+          "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request_target"]}}]}
+if scenario == "wrong-workflow":
+    policy["conditions"]["workflow_path"]["include"] = [".github/workflows/task-chain-2-follow-ups.yml"]
+elif scenario == "all-workflows":
+    policy["conditions"]["workflow_path"]["include"] = ["~ALL"]
+elif scenario == "no-target":
+    policy["conditions"] = {}
+elif scenario == "excluded":
+    policy["conditions"]["workflow_path"]["exclude"] = [".github/workflows/task-chain-1-review.yml"]
+elif scenario == "disabled":
+    policy["enforcement"] = "disabled"
+elif scenario == "inherited":
+    policy["source_type"] = "Organization"
+elif scenario == "glob":
+    policy["conditions"]["workflow_path"]["exclude"] = [".github/workflows/*"]
+elif scenario == "malformed":
+    del policy["enforcement"]
+state["actions_policies"] = [policy]
+if scenario == "blocked":
+    import copy
+    blocked = copy.deepcopy(policy)
+    blocked["rules"][0]["parameters"]["allowed_events"] = ["push"]
+    state["actions_policies"].append(blocked)
+json.dump(state, open(os.environ["STATE"], "w"))
+PY
+    : >"$CALLS"
+    "$script" owner/repo >"$tmp/policy-output"
+    case $scenario in
+      allowed|all-workflows|no-target) grep -q 'Actions policy OK: pull_request_target allowed for task-chain-1-review.yml' "$tmp/policy-output" ;;
+      inherited|glob) grep -q 'cannot confirm the Actions policy' "$tmp/policy-output" ;;
+      malformed) grep -q 'API could not read the Actions policy' "$tmp/policy-output" ;;
+      *) grep -q 'pull_request_target is not allowed for task-chain-1-review.yml' "$tmp/policy-output" ;;
+    esac
+    grep -q 'Public repositories only: Settings > Actions > Policies' "$tmp/policy-output"
+    python - <<'PY'
+import json, os
+assert all(json.loads(line)[0] == "GET" for line in open(os.environ["CALLS"]))
+PY
+  done
+  FAIL_ACTIONS_POLICY_READ=1 "$script" owner/repo >"$tmp/policy-error"
+  grep -q "API could not read the Actions policy" "$tmp/policy-error"
+  grep -q 'Public repositories only: Settings > Actions > Policies' "$tmp/policy-error"
+done
+python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+state["repo"]["private"] = True
+json.dump(state, open(os.environ["STATE"], "w"))
+PY
+: >"$CALLS"
+"${scripts[0]}" owner/repo >"$tmp/private"
+grep -q 'Actions policy check skipped: this repository is private' "$tmp/private"
+python - <<'PY'
+import json, os
+assert all(json.loads(line)[1] != "/actions/policies" for line in open(os.environ["CALLS"]))
+PY
 echo "Repository setup tests passed (area: automation)"
