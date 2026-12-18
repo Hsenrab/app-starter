@@ -146,11 +146,28 @@ if [[ $auto_merge != true ]]; then
   change "Enable Allow auto-merge" PATCH "$api" '{"allow_auto_merge":true}'
 fi
 
-if [[ $private == true ]]; then
-  echo "Actions policy check skipped: this repository is private."
-elif [[ $private == false ]]; then
-  # GitHub's public-repository default blocks pull_request_target without an event policy.
-  if policy_status=$(gh api "$api/actions/policies?per_page=100&has_parents=true" --paginate --slurp 2>/dev/null | jq -r '
+read_actions_policy_status() {
+  local summaries ids id source detail details='[]' inherited=false
+  summaries=$(gh api "$api/actions/policies?per_page=100&has_parents=true" --paginate --slurp |
+    jq -ce '
+      if length == 0 or any(.[]; (.policies | type) != "array") or
+        any(.[].policies[]; ((.id | type) != "number" or .id < 1 or .id != (.id | floor) or
+          (.enforcement != "active" and .enforcement != "disabled" and .enforcement != "evaluate") or
+          (.source_type != "Repository" and .source_type != "Organization" and .source_type != "Enterprise")))
+      then error("invalid policies") else [.[].policies[] | select(.enforcement == "active")] end') || return 1
+  ids=$(jq -r '.[] | [.id, .source_type] | @tsv' <<< "$summaries") || return 1
+  while IFS=$'\t' read -r id source; do
+    [[ -n $id ]] || continue
+    if [[ $source != Repository ]]; then
+      inherited=true
+      continue
+    fi
+    detail=$(gh api "$api/actions/policies/$id") || return 1
+    details=$(jq -ce --argjson id "$id" --argjson policy "$detail" '
+      if $policy.id != $id or $policy.source_type != "Repository" or $policy.enforcement != "active"
+      then error("invalid policy") else . + [$policy] end' <<< "$details") || return 1
+  done <<< "$ids"
+  jq -r --argjson inherited "$inherited" '
     def pattern: contains("*") or contains("?") or contains("[") or contains("{") or startswith("!");
     def scope:
       if .source_type != "Repository" then "unknown"
@@ -163,20 +180,23 @@ elif [[ $private == false ]]; then
         elif any(.include[]; pattern) then "unknown"
         else "no" end
       end;
-    if length == 0 or any(.[]; (.policies | type) != "array") or
-      any(.[].policies[]; ((.enforcement != "active" and .enforcement != "disabled" and .enforcement != "evaluate") or
-        (.source_type != "Repository" and .source_type != "Organization" and .source_type != "Enterprise") or
-        (.rules | type) != "array")) then error("invalid policies") else
-      [.[].policies[] | select(.enforcement == "active") |
-        . as $policy | .rules[] | select(.type == "restrict_action_events") |
+    if any(.[]; (.rules | type) != "array") then error("invalid policies") else
+      [.[] | . as $policy | .rules[] | select(.type == "restrict_action_events") |
         if (.parameters.allowed_events | type) != "array" then error("invalid events") else
           {scope: ($policy | scope), allowed: (.parameters.allowed_events | index("pull_request_target") != null)}
         end] |
-      if any(.[]; .scope == "unknown") then "unknown"
+      if $inherited or any(.[]; .scope == "unknown") then "unknown"
       elif any(.[]; .scope == "yes" and (.allowed | not)) then "missing"
       elif any(.[]; .scope == "yes" and .allowed) then "ok"
       else "missing" end
-    end' 2>/dev/null); then
+    end' <<< "$details"
+}
+
+if [[ $private == true ]]; then
+  echo "Actions policy check skipped: this repository is private."
+elif [[ $private == false ]]; then
+  # GitHub's public-repository default blocks pull_request_target without an event policy.
+  if policy_status=$(read_actions_policy_status 2>/dev/null); then
     case $policy_status in
       ok) echo "Actions policy OK: pull_request_target allowed for task-chain-1-review.yml" ;;
       missing) echo "Warning: pull_request_target is not allowed for task-chain-1-review.yml; check Settings > Actions > Policies." ;;

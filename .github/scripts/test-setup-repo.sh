@@ -56,7 +56,12 @@ if method == "GET":
         if os.environ.get("FAIL_ACTIONS_POLICY_READ"):
             print(json.dumps([{"policies": []}]))
             sys.exit(1)
-        result = state["actions_policies"]
+        result = [{k: v for k, v in p.items() if k not in ("rules", "conditions")}
+                  for p in state["actions_policies"]]
+    elif endpoint.startswith("/actions/policies/"):
+        if os.environ.get("FAIL_ACTIONS_POLICY_DETAIL"):
+            sys.exit(1)
+        result = next(p for p in state["actions_policies"] if p["id"] == int(endpoint.rsplit("/", 1)[1]))
     elif endpoint == "/environments":
         result = [state["environment"]] if state["environment"] else []
     elif endpoint == "/environments/task-chain":
@@ -233,7 +238,7 @@ for script in "${scripts[@]}"; do
 import json, os
 state = json.load(open(os.environ["STATE"]))
 scenario = os.environ["SCENARIO"]
-policy = {"source_type": "Repository", "enforcement": "active",
+policy = {"id": 1, "source_type": "Repository", "enforcement": "active",
           "conditions": {"workflow_path": {"include": [".github/workflows/task-chain-1-review.yml"], "exclude": []}},
           "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request_target"]}}]}
 if scenario == "wrong-workflow":
@@ -256,6 +261,7 @@ state["actions_policies"] = [policy]
 if scenario == "blocked":
     import copy
     blocked = copy.deepcopy(policy)
+    blocked["id"] = 2
     blocked["rules"][0]["parameters"]["allowed_events"] = ["push"]
     state["actions_policies"].append(blocked)
 json.dump(state, open(os.environ["STATE"], "w"))
@@ -269,14 +275,28 @@ PY
       *) grep -q 'pull_request_target is not allowed for task-chain-1-review.yml' "$tmp/policy-output" ;;
     esac
     grep -q 'Public repositories only: Settings > Actions > Policies' "$tmp/policy-output"
-    python - <<'PY'
+    SCENARIO="$scenario" python - <<'PY'
 import json, os
-assert all(json.loads(line)[0] == "GET" for line in open(os.environ["CALLS"]))
+calls = [json.loads(line) for line in open(os.environ["CALLS"])]
+assert all(c[0] == "GET" for c in calls)
+details = [c[1] for c in calls if c[1].startswith("/actions/policies/")]
+scenario = os.environ["SCENARIO"]
+assert details == ([] if scenario in ("disabled", "inherited", "malformed") else
+                   ["/actions/policies/1", "/actions/policies/2"] if scenario == "blocked" else
+                   ["/actions/policies/1"])
 PY
   done
   FAIL_ACTIONS_POLICY_READ=1 "$script" owner/repo >"$tmp/policy-error"
   grep -q "API could not read the Actions policy" "$tmp/policy-error"
   grep -q 'Public repositories only: Settings > Actions > Policies' "$tmp/policy-error"
+  python - <<'PY'
+import json, os
+state = json.load(open(os.environ["STATE"]))
+state["actions_policies"][0]["enforcement"] = "active"
+json.dump(state, open(os.environ["STATE"], "w"))
+PY
+  FAIL_ACTIONS_POLICY_DETAIL=1 "$script" owner/repo >"$tmp/policy-detail-error"
+  grep -q "API could not read the Actions policy" "$tmp/policy-detail-error"
 done
 python - <<'PY'
 import json, os
