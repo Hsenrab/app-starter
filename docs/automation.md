@@ -86,6 +86,7 @@ the task chain. The expected table columns are `Severity`, `File and line`,
 Run `bash scripts/setup-repo.sh OWNER/REPO` to preview the changes, then run
 `bash scripts/setup-repo.sh OWNER/REPO --apply` and follow the printed manual steps.
 The authenticated `gh` account needs permission to administer the repository.
+The public-repository policy check also needs `jq` installed.
 
 The fine-grained token "copilot task chain" has a 90-day expiry and repository
 permissions: Metadata read-only; Actions, Contents, Issues, and Pull requests

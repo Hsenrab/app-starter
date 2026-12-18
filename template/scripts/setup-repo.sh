@@ -150,7 +150,7 @@ if [[ $private == true ]]; then
   echo "Actions policy check skipped: this repository is private."
 elif [[ $private == false ]]; then
   # GitHub's public-repository default blocks pull_request_target without an event policy.
-  if policy_status=$(gh api "$api/actions/policies?per_page=100&has_parents=true" --paginate --slurp --jq '
+  if policy_status=$(gh api "$api/actions/policies?per_page=100&has_parents=true" --paginate --slurp 2>/dev/null | jq -r '
     def pattern: contains("*") or contains("?") or contains("[") or contains("{") or startswith("!");
     def scope:
       if .source_type != "Repository" then "unknown"

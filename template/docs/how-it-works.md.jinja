@@ -28,7 +28,8 @@ from a release tag, and stops if Git reports unresolved conflicts.
 
 `bash scripts/setup-repo.sh OWNER/REPO` previews repository setup. For public
 repositories it checks whether an Actions event policy allows the task-chain
-review workflow and identifies the manual policy step.
+review workflow and identifies the manual policy step. The policy check needs
+`jq` installed.
 
 ## HOW-04 Azure resources
 

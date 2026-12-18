@@ -16,6 +16,7 @@ import sys
 
 args = sys.argv[1:]
 assert args.pop(0) == "api"
+assert not ("--slurp" in args and "--jq" in args)
 paginate = "--paginate" in args
 slurp = "--slurp" in args
 method = "GET"
@@ -53,6 +54,7 @@ if method == "GET":
         result = state["labels"]
     elif endpoint == "/actions/policies":
         if os.environ.get("FAIL_ACTIONS_POLICY_READ"):
+            print(json.dumps([{"policies": []}]))
             sys.exit(1)
         result = state["actions_policies"]
     elif endpoint == "/environments":
