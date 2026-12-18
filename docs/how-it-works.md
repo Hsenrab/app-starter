@@ -17,7 +17,8 @@
    of the same-repository Copilot pull request merged by that commit. Other
    pushes do not create follow-up issues.
 3. When an issue is closed as completed, or the workflow is manually dispatched
-   on `main`, it selects the next task to start.
+   on `main`, it selects the next task in the same feature, then eligible
+   tasks in this repository that the completed task was blocking.
 
 See [task-chain automation](automation.md).
 

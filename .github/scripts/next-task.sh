@@ -46,10 +46,42 @@ if [[ $(jq -r '.parent.issueType.name // empty' <<<"$issue") != Feature ]]; then
   exit 0
 fi
 
+open_blockers=false
+eligible() {
+    local candidate=$1 label_cursor='' label_args label_page labels blockers blocker_count
+    while :; do
+      label_args=(-f owner="$owner" -f repo="$repo" -F number="$candidate")
+      [[ -z "$label_cursor" ]] || label_args+=(-f cursor="$label_cursor")
+      # shellcheck disable=SC2016
+      label_page=$(gh api graphql -f query='
+        query LabelsPage($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+          repository(owner: $owner, name: $repo) {
+            issue(number: $number) {
+              labels(first: 100, after: $cursor) {
+                nodes { name }
+                pageInfo { hasNextPage endCursor }
+              }
+            }
+          }
+        }' "${label_args[@]}") || exit 1
+      labels=$(jq -e '.data.repository.issue.labels // error("Labels not found")' <<<"$label_page") || exit 1
+      if jq -e 'any(.nodes[]; .name == "hold" or .name == "waiting-for-me")' <<<"$labels" >/dev/null; then
+        return 1
+      fi
+      [[ $(jq -r '.pageInfo.hasNextPage' <<<"$labels") == true ]] || break
+      label_cursor=$(jq -er '.pageInfo.endCursor // error("Missing label cursor")' <<<"$labels") || exit 1
+    done
+    blockers=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$candidate/dependencies/blocked_by?per_page=100") || exit 1
+    blocker_count=$(jq -er '[.[][] | select(.state == "open")] | length' <<<"$blockers") || exit 1
+    if (( blocker_count > 0 )); then
+      open_blockers=true
+      return 1
+    fi
+}
+
 picked=
 cursor=
 open_tasks=false
-open_blockers=false
 while :; do
   args=(-f owner="$owner" -f repo="$repo" -F number="$parent")
   [[ -z "$cursor" ]] || args+=(-f cursor="$cursor")
@@ -71,38 +103,7 @@ while :; do
   fi
   while IFS= read -r candidate; do
     [[ -n "$candidate" ]] || continue
-    label_cursor=
-    blocked=false
-    while :; do
-      label_args=(-f owner="$owner" -f repo="$repo" -F number="$candidate")
-      [[ -z "$label_cursor" ]] || label_args+=(-f cursor="$label_cursor")
-      # shellcheck disable=SC2016
-      label_page=$(gh api graphql -f query='
-        query LabelsPage($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
-          repository(owner: $owner, name: $repo) {
-            issue(number: $number) {
-              labels(first: 100, after: $cursor) {
-                nodes { name }
-                pageInfo { hasNextPage endCursor }
-              }
-            }
-          }
-        }' "${label_args[@]}")
-      labels=$(jq -e '.data.repository.issue.labels // error("Labels not found")' <<<"$label_page")
-      if jq -e 'any(.nodes[]; .name == "hold" or .name == "waiting-for-me")' <<<"$labels" >/dev/null; then
-        blocked=true
-        break
-      fi
-      [[ $(jq -r '.pageInfo.hasNextPage' <<<"$labels") == true ]] || break
-      label_cursor=$(jq -er '.pageInfo.endCursor // error("Missing label cursor")' <<<"$labels")
-    done
-    if [[ "$blocked" == false ]]; then
-      blockers=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$candidate/dependencies/blocked_by?per_page=100")
-      blocker_count=$(jq -er '[.[][] | select(.state == "open")] | length' <<<"$blockers")
-      if (( blocker_count > 0 )); then
-        open_blockers=true
-        continue
-      fi
+    if eligible "$candidate"; then
       picked="$candidate"
       break
     fi
@@ -122,39 +123,70 @@ comment() {
   fi
 }
 
-if [[ -z "$picked" ]]; then
+count=
+start_task() {
+  local number=$1 message=$2 assigned
+  if [[ -z "$count" ]]; then
+    assigned=$(gh api --paginate --slurp "repos/$GH_REPO/issues?state=open&assignee=copilot-swe-agent%5Bbot%5D&per_page=100")
+    count=$(jq '[.[][] | select(.pull_request == null)] | length' <<<"$assigned")
+  fi
+  if (( count >= 3 )); then
+    echo "Copilot already has $count open tasks; stopping."
+    comment "$number" "Waiting: Copilot already has 3 tasks"
+    return
+  fi
+  if [[ "$DRY_RUN" == true ]]; then
+    echo "Would assign #$number to Copilot (base branch: $TASK_BASE_BRANCH)."
+  else
+    jq -cn --arg repo "$GH_REPO" --arg branch "$TASK_BASE_BRANCH" \
+      '{assignees: ["copilot-swe-agent[bot]"], agent_assignment: {target_repo: $repo, base_branch: $branch}}' |
+      gh api --method POST "repos/$GH_REPO/issues/$number/assignees" --input - >/dev/null
+    echo "Assigned #$number to Copilot."
+  fi
+  count=$((count + 1))
+  comment "$number" "$message"
+}
+
+if [[ -n "$picked" ]]; then
+  start_task "$picked" "Started automatically after #$ISSUE_NUMBER was completed."
+else
   if [[ "$open_tasks" == true ]]; then
     if [[ "$open_blockers" == true ]]; then
       echo "Remaining tasks are blocked; waiting."
     else
       echo "Open tasks remain; waiting."
     fi
-    exit 0
-  fi
-  message="All tasks done; feature ready for review"
-  comments=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$parent/comments?per_page=100")
-  if jq -e --arg message "$message" 'any(.[][]; .body == $message)' <<<"$comments" >/dev/null; then
-    echo "Feature #$parent already has the review comment; stopping."
   else
-    comment "$parent" "$message"
+    message="All tasks done; feature ready for review"
+    comments=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$parent/comments?per_page=100")
+    if jq -e --arg message "$message" 'any(.[][]; .body == $message)' <<<"$comments" >/dev/null; then
+      echo "Feature #$parent already has the review comment; stopping."
+    else
+      comment "$parent" "$message"
+    fi
   fi
-  exit 0
 fi
 
-assigned=$(gh api --paginate --slurp "repos/$GH_REPO/issues?state=open&assignee=copilot-swe-agent%5Bbot%5D&per_page=100")
-count=$(jq '[.[][] | select(.pull_request == null)] | length' <<<"$assigned")
-if (( count >= 3 )); then
-  echo "Copilot already has $count open tasks; stopping."
-  comment "$picked" "Waiting: Copilot already has 3 tasks"
-  exit 0
-fi
-
-if [[ "$DRY_RUN" == true ]]; then
-  echo "Would assign #$picked to Copilot (base branch: $TASK_BASE_BRANCH)."
-else
-  jq -cn --arg repo "$GH_REPO" --arg branch "$TASK_BASE_BRANCH" \
-    '{assignees: ["copilot-swe-agent[bot]"], agent_assignment: {target_repo: $repo, base_branch: $branch}}' |
-    gh api --method POST "repos/$GH_REPO/issues/$picked/assignees" --input - >/dev/null
-  echo "Assigned #$picked to Copilot."
-fi
-comment "$picked" "Started automatically after #$ISSUE_NUMBER was completed."
+blocking=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE_NUMBER/dependencies/blocking?per_page=100")
+blocked_candidates=$(jq -r --arg repo "/repos/$GH_REPO" \
+  '.[][] | select(.state == "open" and .type.name == "Task" and (.assignees | length) == 0 and (.repository_url | endswith($repo))) | .number' <<<"$blocking")
+while IFS= read -r candidate; do
+  [[ -n "$candidate" ]] || continue
+  # shellcheck disable=SC2016
+  candidate_issue=$(gh api graphql -f query='
+    query CandidateParent($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) {
+        issue(number: $number) {
+          parent { number repository { nameWithOwner } }
+        }
+      }
+    }' -f owner="$owner" -f repo="$repo" -F number="$candidate")
+  same_parent=$(jq -e --arg repo "$GH_REPO" --argjson parent "$parent" \
+    '.data.repository.issue // error("Candidate not found") | .parent.number == $parent and .parent.repository.nameWithOwner == $repo' <<<"$candidate_issue") || {
+    [[ "$same_parent" == false ]] || exit 1
+  }
+  [[ "$same_parent" == false ]] || continue
+  if eligible "$candidate"; then
+    start_task "$candidate" "Started automatically after #$ISSUE_NUMBER was completed (it was blocking this task)."
+  fi
+done <<<"$blocked_candidates"

@@ -214,31 +214,51 @@ gh() {
     *SubIssuesPage*)
       jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
         data: {repository: {issue: {subIssues: {
-          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" then .tasks[:1]
+          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" or $scenario == "cross_no_tasks" then .tasks[:1]
                    elif $scenario == "all_blocked" then .tasks[2:4]
                    elif $scenario == "only_assigned" then .tasks[1:2]
                    elif $scenario == "only_held" then .tasks[2:4]
                    elif $scenario == "only_remote" then .tasks[4:5]
                    elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
                   if $scenario == "remote_task" or $scenario == "only_remote" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
-          pageInfo: {hasNextPage: ($cursor == "" and (["no_tasks", "already_commented", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
+          pageInfo: {hasNextPage: ($cursor == "" and (["no_tasks", "already_commented", "cross_no_tasks", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
     *LabelsPage*)
       jq --arg number "$number" --arg cursor "$cursor" --arg scenario "$SCENARIO" '{
         data: {repository: {issue: {labels: {
-          nodes: (if (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario)) then [] else .labels[$number][if $cursor == "" then 0 else 1 end] end),
+          nodes: (if $number == "33" then [{"name":"hold"}]
+                  elif $number == "34" then [{"name":"waiting-for-me"}]
+                  elif ($number | tonumber) >= 30 or (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario)) then []
+                  else .labels[$number][if $cursor == "" then 0 else 1 end] end),
           pageInfo: {hasNextPage: ($cursor == "" and (.labels[$number] | length) > 1 and (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
+    *CandidateParent*)
+      if [[ "$number" == 39 ]]; then
+        echo '{"data":{"repository":{"issue":{"parent":{"number":10,"repository":{"nameWithOwner":"owner/repo"}}}}}}'
+      else
+        echo '{"data":{"repository":{"issue":{"parent":{"number":11,"repository":{"nameWithOwner":"owner/repo"}}}}}}'
+      fi ;;
     *)
       case "$endpoint" in
         *'/dependencies/blocked_by?per_page=100')
           if [[ "$SCENARIO" == blocker_error ]]; then return 1; fi
-          if [[ "$SCENARIO" == all_blocked || ( "$SCENARIO" == blocked_first && "$endpoint" == *'/issues/23/'* ) ]]; then
+          if [[ "$SCENARIO" == all_blocked || ( "$SCENARIO" == blocked_first && "$endpoint" == *'/issues/23/'* ) || "$endpoint" == *'/issues/32/'* ]]; then
             echo '[[{"state":"closed"}],[{"state":"open"}]]'
           elif [[ "$SCENARIO" == closed_blocker ]]; then
             echo '[[{"state":"closed"}]]'
+          else
+            echo '[[]]'
+          fi ;;
+        *'/dependencies/blocking?per_page=100')
+          if [[ "$SCENARIO" == blocking_error ]]; then return 1; fi
+          if [[ "$SCENARIO" == cross_* ]]; then
+            jq -n 'def task($n): {number:$n, state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"};
+              [[task(30), task(32), task(33), task(34), (task(35) | .assignees=[{}]),
+                (task(36) | .state="closed"), (task(37) | .type.name="Bug"),
+                (task(38) | .repository_url="https://api.github.com/repos/other/repo"), task(39)],
+               [task(31), task(40)]]'
           else
             echo '[[]]'
           fi ;;
@@ -251,6 +271,7 @@ gh() {
           printf 'comment %s %s\n' "$endpoint" "${*: -1}" >>"$CALLS" ;;
         *'issues?state=open'*)
           jq --arg scenario "$SCENARIO" '[if $scenario == "limit" then .assigned
+            elif ($scenario | startswith("cross_")) then []
             else [{}, {}, {"pull_request": {}}] end]' "$FIXTURE" ;;
         *) echo "Unexpected gh call: $*" >&2; return 1 ;;
       esac ;;
@@ -322,6 +343,27 @@ contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Cop
 run limit true
 no_changes
 contains "$tmp/output" 'Would comment on #25: Waiting: Copilot already has 3 tasks'
+
+# area: task-chain
+run cross_next
+contains "$CALLS" 'assign repos/owner/repo/issues/25/assignees'
+contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
+contains "$CALLS" 'comment repos/owner/repo/issues/30/comments body=Started automatically after #21 was completed (it was blocking this task).'
+contains "$CALLS" 'assign repos/owner/repo/issues/31/assignees'
+contains "$CALLS" 'comment repos/owner/repo/issues/40/comments body=Waiting: Copilot already has 3 tasks'
+[[ $(sed -n '1p' "$CALLS") == *'issues/25/assignees'* ]] || { echo "Same-feature task was not first"; exit 1; }
+for number in 32 33 34 35 36 37 38 39; do
+  if grep -Fq "issues/$number/" "$CALLS"; then echo "Ineligible task #$number changed"; exit 1; fi
+done
+[[ $(grep -c '^assign ' "$CALLS") == 3 ]] || { echo "Wrong assignment count"; exit 1; }
+
+run cross_no_tasks
+contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
+run cross_next true
+no_changes
+contains "$tmp/output" 'Would assign #30 to Copilot (base branch: main).'
+contains "$tmp/output" 'Would comment on #40: Waiting: Copilot already has 3 tasks'
 
 for scenario in no_parent not_feature not_completed; do
   run "$scenario"
