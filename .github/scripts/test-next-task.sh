@@ -246,6 +246,8 @@ gh() {
           if [[ "$SCENARIO" == blocker_error ]]; then return 1; fi
           if [[ "$SCENARIO" == all_blocked || ( "$SCENARIO" == blocked_first && "$endpoint" == *'/issues/23/'* ) || "$endpoint" == *'/issues/32/'* ]]; then
             echo '[[{"state":"closed"}],[{"state":"open"}]]'
+          elif [[ "$SCENARIO" == cross_* && "$endpoint" == *'/issues/30/'* ]]; then
+            echo '[[{"state":"closed","number":21}],[{"state":"closed","number":20}]]'
           elif [[ "$SCENARIO" == closed_blocker ]]; then
             echo '[[{"state":"closed"}]]'
           else
