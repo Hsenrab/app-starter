@@ -384,6 +384,7 @@ git -C "$tmp/app" add .
 git -C "$tmp/app" commit -qm "Initial app"
 git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
 
+# area: checks
 (
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
