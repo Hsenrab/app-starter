@@ -404,7 +404,7 @@ printf '#!/usr/bin/env bash\n' > "$tmp/shebang003.py"
 printf ' #!/usr/bin/env python\n' > "$tmp/shebang004.py"
 printf '# comment\n#!/usr/bin/env python\n' > "$tmp/shebang005.py"
 for rule in 003 004 005; do
-  if ruff check --config "$tmp/app/ruff.toml" --extend-select EXE003 "$tmp/shebang$rule.py" > "$tmp/ruff.log" 2>&1; then
+  if ruff check --config "$tmp/app/ruff.toml" --extend-select "EXE$rule" "$tmp/shebang$rule.py" > "$tmp/ruff.log" 2>&1; then
     echo "EXE$rule did not catch an invalid shebang" >&2
     exit 1
   fi
