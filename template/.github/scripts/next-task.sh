@@ -149,6 +149,7 @@ start_task() {
 
 if [[ -n "$picked" ]]; then
   start_task "$picked" "Started automatically after #$ISSUE_NUMBER was completed."
+  exit 0
 else
   if [[ "$open_tasks" == true ]]; then
     if [[ "$open_blockers" == true ]]; then
@@ -169,7 +170,7 @@ fi
 
 blocking=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE_NUMBER/dependencies/blocking?per_page=100")
 blocked_candidates=$(jq -r --arg repo "/repos/$GH_REPO" \
-  '.[][] | select(.state == "open" and .type.name == "Task" and (.assignees | length) == 0 and (.repository_url | endswith($repo))) | .number' <<<"$blocking")
+  '[.[][] | select(.state == "open" and .type.name == "Task" and (.assignees | length) == 0 and (.repository_url | endswith($repo))) | .number] | sort | .[]' <<<"$blocking")
 while IFS= read -r candidate; do
   [[ -n "$candidate" ]] || continue
   # shellcheck disable=SC2016
@@ -188,5 +189,6 @@ while IFS= read -r candidate; do
   [[ "$same_parent" == false ]] || continue
   if eligible "$candidate"; then
     start_task "$candidate" "Started automatically after #$ISSUE_NUMBER was completed (it was blocking this task)."
+    break
   fi
 done <<<"$blocked_candidates"

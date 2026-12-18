@@ -12,8 +12,9 @@ The assignment uses `main` by default; set the repository variable
 
 Tasks can use GitHub's **Blocked by** relationships to name prerequisites. The
 chain skips a task while any blocker is open; closed blockers do not prevent
-assignment. After the next task in the same Feature, it also starts eligible
-local Tasks directly unblocked by the completed Task, subject to the same
+assignment. If no task in the same Feature can start, the chain starts the
+first eligible local Task directly unblocked by the completed Task, in issue
+number order. It starts at most one task per completion, subject to the same
 three-task limit. If open tasks remain but none can start, it waits without
 posting the completion comment. Closing a blocker in another repository does
 not itself trigger this repository's chain.
