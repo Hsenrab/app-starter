@@ -212,30 +212,68 @@ gh() {
           else . end)}}
       }' "$FIXTURE" ;;
     *SubIssuesPage*)
+      if [[ "$SCENARIO" == epic* && "$number" != 10 ]]; then
+        jq -n --arg number "$number" --arg scenario "$SCENARIO" --arg cursor "$cursor" '
+          def task($n): {number:$n, state:"OPEN", issueType:{name:"Task"}, repository:{nameWithOwner:"owner/repo"}, assignees:{totalCount:0}};
+          {data:{repository:{issue:{subIssues:{
+            nodes: (if $number == "14" then [(task(50) | .state="CLOSED")]
+                    elif $number == "16" and $cursor == "" then
+                      [task(51), task(52), (task(53) | .assignees.totalCount=1), task(54)]
+                    elif $number == "16" then (if $scenario == "epic_next_feature" or $scenario == "epic_fallback" then [] else [task(55)] end)
+                    elif $scenario == "epic_fallback" then []
+                    else [task(56)] end),
+            pageInfo:{hasNextPage:($number == "16" and $cursor == ""), endCursor:"next"}
+          }}}}}'
+        return
+      fi
       jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
         data: {repository: {issue: {subIssues: {
-          nodes: ((if $scenario == "no_tasks" or $scenario == "already_commented" or (["cross_no_tasks", "cross_filtered", "cross_limit"] | index($scenario)) then .tasks[:1]
+          nodes: ((if ($scenario | startswith("epic")) or $scenario == "no_tasks" or $scenario == "already_commented" or (["cross_no_tasks", "cross_filtered", "cross_limit"] | index($scenario)) then .tasks[:1]
                    elif $scenario == "all_blocked" then .tasks[2:4]
                    elif $scenario == "only_assigned" then .tasks[1:2]
                    elif $scenario == "only_held" then .tasks[2:4]
                    elif $scenario == "only_remote" then .tasks[4:5]
                    elif $cursor == "" then .tasks[:4] else .tasks[4:] end) |
                   if $scenario == "remote_task" or $scenario == "only_remote" then map(if .number == 25 then .repository.nameWithOwner = "other/repo" else . end) else . end),
-          pageInfo: {hasNextPage: ($cursor == "" and (["no_tasks", "already_commented", "cross_no_tasks", "cross_filtered", "cross_limit", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
+          pageInfo: {hasNextPage: ($cursor == "" and ($scenario | startswith("epic") | not) and (["no_tasks", "already_commented", "cross_no_tasks", "cross_filtered", "cross_limit", "all_blocked", "only_assigned", "only_held", "only_remote"] | index($scenario) | not)), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
+    *FeatureParent*)
+      case "$SCENARIO" in
+        epic_remote_parent) echo '{"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"other/repo"},"issueType":{"name":"Epic"}}}}}}' ;;
+        epic*) echo '{"data":{"repository":{"issue":{"parent":{"number":1,"repository":{"nameWithOwner":"owner/repo"},"issueType":{"name":"Epic"}}}}}}' ;;
+        *) echo '{"data":{"repository":{"issue":{"parent":null}}}}' ;;
+      esac ;;
+    *EpicFeaturesPage*)
+      jq -n --arg cursor "$cursor" --arg scenario "$SCENARIO" '
+        def feature($n): {number:$n, state:"OPEN", issueType:{name:"Feature"}, repository:{nameWithOwner:"owner/repo"}};
+        {data:{repository:{issue:{subIssues:{
+          nodes: (if $cursor == "" then
+                    [feature(9), (feature(10) | if $scenario == "epic_missing_current" then .number=99 else . end),
+                     feature(11), feature(12), (feature(13) | .state="CLOSED")]
+                  else [feature(14), (feature(15) | .repository.nameWithOwner="other/repo"), feature(16), feature(17)] end),
+          pageInfo:{hasNextPage:($cursor == ""),endCursor:"next"}
+        }}}}}' ;;
     *LabelsPage*)
       jq --arg number "$number" --arg cursor "$cursor" --arg scenario "$SCENARIO" '{
         data: {repository: {issue: {labels: {
-          nodes: (if $number == "33" then [{"name":"hold"}]
-                  elif $number == "34" then [{"name":"waiting-for-me"}]
+          nodes: (if $number == "33" or $number == "51" or ($scenario | startswith("epic")) and $number == "11" then [{"name":"hold"}]
+                  elif $number == "34" or $number == "52" then [{"name":"waiting-for-me"}]
+                  elif ($scenario | startswith("epic")) and $number == "12" then (if $cursor == "" then [] else [{"name":"check-with-me"}] end)
+                  elif ($scenario | startswith("epic")) then []
                   elif ($number | tonumber) >= 30 or (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario)) then []
                   else .labels[$number][if $cursor == "" then 0 else 1 end] end),
-          pageInfo: {hasNextPage: ($cursor == "" and (.labels[$number] | length) > 1 and (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario) | not)), endCursor: "next"}
+          pageInfo: {hasNextPage: ($cursor == "" and ((($scenario | startswith("epic")) and $number == "12") or ((.labels[$number] | length) > 1 and (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario) | not)))), endCursor: "next"}
         }}}}
       }' "$FIXTURE" ;;
     *CandidateParent*)
-      if [[ "$number" == 39 ]]; then
+      if [[ "$SCENARIO" == epic_fallback ]]; then
+        jq -n --arg number "$number" '{data:{repository:{issue:{parent:{
+          number:(if $number == "30" then 11 else 9 end), state:"OPEN", issueType:{name:"Feature"},
+          repository:{nameWithOwner:"owner/repo"},
+          parent:{number:(if $number == "31" then 2 else 1 end), issueType:{name:"Epic"}, repository:{nameWithOwner:"owner/repo"}}
+        }}}}}'
+      elif [[ "$number" == 39 ]]; then
         echo '{"data":{"repository":{"issue":{"parent":{"number":10,"repository":{"nameWithOwner":"owner/repo"}}}}}}'
       else
         echo '{"data":{"repository":{"issue":{"parent":{"number":11,"repository":{"nameWithOwner":"owner/repo"}}}}}}'
@@ -244,7 +282,7 @@ gh() {
       case "$endpoint" in
         *'/dependencies/blocked_by?per_page=100')
           if [[ "$SCENARIO" == blocker_error ]]; then return 1; fi
-          if [[ "$SCENARIO" == all_blocked || ( "$SCENARIO" == blocked_first && "$endpoint" == *'/issues/23/'* ) || "$endpoint" == *'/issues/32/'* ]]; then
+          if [[ "$SCENARIO" == all_blocked || ( "$SCENARIO" == blocked_first && "$endpoint" == *'/issues/23/'* ) || "$endpoint" == *'/issues/32/'* || "$endpoint" == *'/issues/54/'* ]]; then
             echo '[[{"state":"closed"}],[{"state":"open"}]]'
           elif [[ "$SCENARIO" == cross_* && "$endpoint" == *'/issues/30/'* ]]; then
             echo '[[{"state":"closed","number":21}],[{"state":"closed","number":20}]]'
@@ -255,7 +293,9 @@ gh() {
           fi ;;
         *'/dependencies/blocking?per_page=100')
           if [[ "$SCENARIO" == blocking_error ]]; then return 1; fi
-          if [[ "$SCENARIO" == cross_* ]]; then
+          if [[ "$SCENARIO" == epic_fallback ]]; then
+            jq -n '[[30, 31, 32, 40] | map({number:., state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"})]'
+          elif [[ "$SCENARIO" == cross_* ]]; then
             jq -n --arg scenario "$SCENARIO" 'def task($n): {number:$n, state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"};
               [[task(40), task(32), task(33), task(34), (task(35) | .assignees=[{}]),
                 (task(36) | .state="closed"), (task(37) | .type.name="Bug"),
@@ -268,11 +308,11 @@ gh() {
           printf 'assign %s ' "$endpoint" >>"$CALLS"
           cat >>"$CALLS" ;;
         *'/comments?per_page=100')
-          jq --arg scenario "$SCENARIO" '[if $scenario == "already_commented" then [.reviewComment] else [] end]' "$FIXTURE" ;;
+          jq --arg scenario "$SCENARIO" '[if $scenario == "already_commented" or $scenario == "epic_already_commented" then [.reviewComment] else [] end]' "$FIXTURE" ;;
         *'/comments')
           printf 'comment %s %s\n' "$endpoint" "${*: -1}" >>"$CALLS" ;;
         *'issues?state=open'*)
-          jq --arg scenario "$SCENARIO" '[if (["limit", "cross_limit", "cross_next_limit"] | index($scenario)) then .assigned
+          jq --arg scenario "$SCENARIO" '[if (["limit", "cross_limit", "cross_next_limit", "epic_limit"] | index($scenario)) then [.assigned[], {}, {}]
             elif ($scenario | startswith("cross_")) then []
             else [{}, {}, {"pull_request": {}}] end]' "$FIXTURE" ;;
         *) echo "Unexpected gh call: $*" >&2; return 1 ;;
@@ -340,11 +380,11 @@ fi
 no_changes
 
 run limit
-contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 3 tasks'
+contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 5 tasks'
 [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected writes:"; cat "$CALLS"; exit 1; }
 run limit true
 no_changes
-contains "$tmp/output" 'Would comment on #25: Waiting: Copilot already has 3 tasks'
+contains "$tmp/output" 'Would comment on #25: Waiting: Copilot already has 5 tasks'
 
 # area: task-chain
 run cross_next
@@ -363,15 +403,57 @@ for number in 30 31 32 33 34 35 36 37 38 39; do
   if grep -Fq "issues/$number/" "$CALLS"; then echo "Ineligible task #$number changed"; exit 1; fi
 done
 run cross_limit
-contains "$CALLS" 'comment repos/owner/repo/issues/30/comments body=Waiting: Copilot already has 3 tasks'
+contains "$CALLS" 'comment repos/owner/repo/issues/30/comments body=Waiting: Copilot already has 5 tasks'
 [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected writes:"; cat "$CALLS"; exit 1; }
 run cross_next_limit
-contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 3 tasks'
+contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 5 tasks'
 [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected writes:"; cat "$CALLS"; exit 1; }
 run cross_no_tasks true
 no_changes
 contains "$tmp/output" 'Would assign #30 to Copilot (base branch: main).'
 if grep -Fq 'Would assign #31' "$tmp/output"; then echo "Started more than one task"; exit 1; fi
+
+# area: task-chain
+run epic
+contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
+contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
+contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Started automatically: next feature after #21 (feature #10) was finished.'
+[[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected epic writes:"; cat "$CALLS"; exit 1; }
+run epic_next_feature
+contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
+run epic_fallback
+contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
+contains "$CALLS" 'comment repos/owner/repo/issues/40/comments body=Started automatically after #21 was completed (it was blocking this task).'
+[[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected fallback writes"; cat "$CALLS"; exit 1; }
+run epic_already_commented
+contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
+[[ $(grep -c '^comment repos/owner/repo/issues/10/' "$CALLS" || true) == 0 ]]
+run epic true
+no_changes
+contains "$tmp/output" 'Would assign #55 to Copilot'
+for scenario in epic_missing_current epic_remote_parent; do
+  run "$scenario"
+  [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected epic assignment"; cat "$CALLS"; exit 1; }
+done
+run epic_limit
+contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Waiting: Copilot already has 5 tasks'
+
+export COPILOT_MAX_TASKS=2
+run next
+contains "$CALLS" 'comment repos/owner/repo/issues/25/comments body=Waiting: Copilot already has 2 tasks'
+export COPILOT_MAX_TASKS=0003
+run next
+contains "$CALLS" 'assign repos/owner/repo/issues/25/assignees'
+export COPILOT_MAX_TASKS=999999999999999999999999999999
+run next
+contains "$CALLS" 'assign repos/owner/repo/issues/25/assignees'
+for value in 0 000 -1 1.5 abc; do
+  export COPILOT_MAX_TASKS=$value
+  if run next 2>"$tmp/error"; then echo "Invalid task limit accepted: $value"; exit 1; fi
+  no_changes
+  contains "$tmp/error" 'COPILOT_MAX_TASKS must be a whole number of at least 1'
+done
+unset COPILOT_MAX_TASKS
 
 for scenario in no_parent not_feature not_completed; do
   run "$scenario"
@@ -415,6 +497,7 @@ grep -A1 '^  issues:$' "$next_workflow" | grep -Fxq '    types: [closed]'
 grep -q '^  workflow_dispatch:$' "$next_workflow"
 grep -q '^      issue_number:$' "$next_workflow"
 grep -q '^      dry_run:$' "$next_workflow"
+grep -Fxq "      COPILOT_MAX_TASKS: \${{ vars.COPILOT_MAX_TASKS }}" "$next_workflow"
 [[ $(grep -c '^  [a-z_]*:$' < <(sed -n '/^on:/,/^permissions:/p' "$next_workflow")) == 2 ]] || { echo "Unexpected next-task trigger"; exit 1; }
 sed -n '/^  next-task:/,$p' "$next_workflow" >"$tmp/next-task-job.yml"
 for condition in \
