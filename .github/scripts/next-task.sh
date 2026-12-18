@@ -70,7 +70,9 @@ eligible() {
             }
           }
         }' "${label_args[@]}") || exit 1
-      labels=$(jq -e '.data.repository.issue.labels // error("Labels not found")' <<<"$label_page") || exit 1
+      labels=$(jq -e '(.data.repository.issue.labels // error("Labels not found")) |
+        if (.nodes | type) == "array" and (.pageInfo.hasNextPage | type) == "boolean"
+        then . else error("Invalid labels") end' <<<"$label_page") || exit 1
       if jq -e --arg kind "$kind" 'any(.nodes[]; .name == "hold" or
         (if $kind == "feature" then .name == "check-with-me" else .name == "waiting-for-me" end))' <<<"$labels" >/dev/null; then
         return 1

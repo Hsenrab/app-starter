@@ -256,6 +256,10 @@ gh() {
           pageInfo:{hasNextPage:($cursor == ""),endCursor:"next"}
         }}}}}' ;;
     *LabelsPage*)
+      if [[ "$SCENARIO" == epic_label_error && "$number" == 11 ]]; then
+        echo '{"data":{"repository":{"issue":{"labels":{"nodes":null,"pageInfo":{"hasNextPage":false}}}}}}'
+        return
+      fi
       jq --arg number "$number" --arg cursor "$cursor" --arg scenario "$SCENARIO" '{
         data: {repository: {issue: {labels: {
           nodes: (if $number == "33" or $number == "51" or ($scenario | startswith("epic")) and $number == "11" then [{"name":"hold"}]
@@ -441,6 +445,9 @@ for scenario in epic_missing_current epic_remote_parent; do
 done
 run epic_limit
 contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Waiting: Copilot already has 5 tasks'
+if run epic_label_error 2>"$tmp/error"; then echo "Invalid feature labels were accepted"; exit 1; fi
+contains "$tmp/error" 'Invalid labels'
+[[ $(wc -l <"$CALLS") == 1 ]] || { echo "Assigned after invalid feature labels"; cat "$CALLS"; exit 1; }
 
 export COPILOT_MAX_TASKS=2
 run next
