@@ -228,7 +228,8 @@ gh() {
       fi
       jq --arg scenario "$SCENARIO" --arg cursor "$cursor" '{
         data: {repository: {issue: {subIssues: {
-          nodes: ((if ($scenario | startswith("epic")) or $scenario == "no_tasks" or $scenario == "already_commented" or (["cross_no_tasks", "cross_filtered", "cross_limit"] | index($scenario)) then .tasks[:1]
+          nodes: ((if $scenario == "epic_open_fallback" then .tasks[1:2]
+                   elif ($scenario | startswith("epic")) or $scenario == "no_tasks" or $scenario == "already_commented" or (["cross_no_tasks", "cross_filtered", "cross_limit"] | index($scenario)) then .tasks[:1]
                    elif $scenario == "all_blocked" then .tasks[2:4]
                    elif $scenario == "only_assigned" then .tasks[1:2]
                    elif $scenario == "only_held" then .tasks[2:4]
@@ -267,7 +268,7 @@ gh() {
         }}}}
       }' "$FIXTURE" ;;
     *CandidateParent*)
-      if [[ "$SCENARIO" == epic_fallback ]]; then
+      if [[ "$SCENARIO" == epic_fallback || "$SCENARIO" == epic_open_fallback ]]; then
         jq -n --arg number "$number" '{data:{repository:{issue:{parent:{
           number:(if $number == "30" then 11 else 9 end), state:"OPEN", issueType:{name:"Feature"},
           repository:{nameWithOwner:"owner/repo"},
@@ -293,7 +294,7 @@ gh() {
           fi ;;
         *'/dependencies/blocking?per_page=100')
           if [[ "$SCENARIO" == blocking_error ]]; then return 1; fi
-          if [[ "$SCENARIO" == epic_fallback ]]; then
+          if [[ "$SCENARIO" == epic_fallback || "$SCENARIO" == epic_open_fallback ]]; then
             jq -n '[[30, 31, 32, 40] | map({number:., state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"})]'
           elif [[ "$SCENARIO" == cross_* ]]; then
             jq -n --arg scenario "$SCENARIO" 'def task($n): {number:$n, state:"open", type:{name:"Task"}, assignees:[], repository_url:"https://api.github.com/repos/owner/repo"};
@@ -425,6 +426,9 @@ run epic_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 contains "$CALLS" 'comment repos/owner/repo/issues/40/comments body=Started automatically after #21 was completed (it was blocking this task).'
 [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected fallback writes"; cat "$CALLS"; exit 1; }
+run epic_open_fallback
+contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
+[[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected open-feature fallback writes"; cat "$CALLS"; exit 1; }
 run epic_already_commented
 contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
 [[ $(grep -c '^comment repos/owner/repo/issues/10/' "$CALLS" || true) == 0 ]]

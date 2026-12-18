@@ -18,8 +18,9 @@ Tasks can use GitHub's **Blocked by** relationships to name prerequisites. The
 chain skips a task while any blocker is open; closed blockers do not prevent
 assignment. If no task in the same Feature can start, the chain starts the
 first eligible local Task directly unblocked by the completed Task, in issue
-number order. After a Feature finishes, the Epic's next Feature takes priority;
-the blocker fallback stays within that Epic and respects Feature labels.
+number order. After a Feature finishes, the Epic's next Feature takes priority.
+When the current Feature has an Epic, the blocker fallback stays within that
+Epic and respects Feature labels.
 It starts at most one task per completion, subject to the configured limit.
 If open tasks remain but none can start, it waits without
 posting the completion comment. Closing a blocker in another repository does

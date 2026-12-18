@@ -182,9 +182,8 @@ else
   fi
 fi
 
-if [[ "$open_tasks" == false ]]; then
-  # shellcheck disable=SC2016
-  feature=$(gh api graphql -f query='
+# shellcheck disable=SC2016
+feature=$(gh api graphql -f query='
     query FeatureParent($owner: String!, $repo: String!, $number: Int!) {
       repository(owner: $owner, name: $repo) {
         issue(number: $number) {
@@ -192,11 +191,11 @@ if [[ "$open_tasks" == false ]]; then
         }
       }
     }' -f owner="$owner" -f repo="$repo" -F number="$parent")
-  epic=$(jq -er --arg repo "$GH_REPO" '
+epic=$(jq -er --arg repo "$GH_REPO" '
     .data.repository.issue // error("Feature not found") |
     .parent | if .repository.nameWithOwner == $repo and .issueType.name == "Epic" then .number else "" end
   ' <<<"$feature")
-  if [[ -n "$epic" ]]; then
+if [[ "$open_tasks" == false && -n "$epic" ]]; then
     cursor=
     after_feature=false
     while :; do
@@ -233,7 +232,6 @@ if [[ "$open_tasks" == false ]]; then
       [[ $(jq -r '.pageInfo.hasNextPage' <<<"$connection") == true ]] || break
       cursor=$(jq -er '.pageInfo.endCursor // error("Missing epic sub-issue cursor")' <<<"$connection")
     done
-  fi
 fi
 
 blocking=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE_NUMBER/dependencies/blocking?per_page=100")
