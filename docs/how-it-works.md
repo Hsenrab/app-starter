@@ -18,7 +18,10 @@
    pushes do not create follow-up issues.
 3. When an issue is closed as completed, or the workflow is manually dispatched
    on `main`, it selects at most one task: the next in the same feature, or
-   the first eligible task in this repository that the completed task was blocking.
+   an eligible task that the completed task was blocking, or the next eligible
+   feature in the same epic when the feature is finished. Feature `hold` and
+   `check-with-me` labels prevent starting tasks in that feature. The per-repository task limit
+   defaults to five and can be set with `COPILOT_MAX_TASKS`.
 
 See [task-chain automation](automation.md).
 

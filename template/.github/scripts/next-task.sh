@@ -8,6 +8,12 @@ set -euo pipefail
 DRY_RUN="${DRY_RUN:-false}"
 [[ "$DRY_RUN" == true || "$DRY_RUN" == false ]] || { echo "Invalid dry_run value"; exit 1; }
 TASK_BASE_BRANCH="${TASK_BASE_BRANCH:-main}"
+max_tasks="${COPILOT_MAX_TASKS:-5}"
+[[ "$max_tasks" =~ ^[0-9]+$ && "$max_tasks" =~ [1-9] ]] || {
+  echo "COPILOT_MAX_TASKS must be a whole number of at least 1" >&2
+  exit 1
+}
+max_tasks="${max_tasks#"${max_tasks%%[!0]*}"}"
 owner="${GH_REPO%%/*}"
 repo="${GH_REPO#*/}"
 
@@ -48,7 +54,7 @@ fi
 
 open_blockers=false
 eligible() {
-    local candidate=$1 label_cursor='' label_args label_page labels blockers blocker_count
+    local candidate=$1 kind=${2:-task} label_cursor='' label_args label_page labels blockers blocker_count
     while :; do
       label_args=(-f owner="$owner" -f repo="$repo" -F number="$candidate")
       [[ -z "$label_cursor" ]] || label_args+=(-f cursor="$label_cursor")
@@ -64,13 +70,17 @@ eligible() {
             }
           }
         }' "${label_args[@]}") || exit 1
-      labels=$(jq -e '.data.repository.issue.labels // error("Labels not found")' <<<"$label_page") || exit 1
-      if jq -e 'any(.nodes[]; .name == "hold" or .name == "waiting-for-me")' <<<"$labels" >/dev/null; then
+      labels=$(jq -e '(.data.repository.issue.labels // error("Labels not found")) |
+        if (.nodes | type) == "array" and (.pageInfo.hasNextPage | type) == "boolean"
+        then . else error("Invalid labels") end' <<<"$label_page") || exit 1
+      if jq -e --arg kind "$kind" 'any(.nodes[]; .name == "hold" or
+        (if $kind == "feature" then .name == "check-with-me" else .name == "waiting-for-me" end))' <<<"$labels" >/dev/null; then
         return 1
       fi
       [[ $(jq -r '.pageInfo.hasNextPage' <<<"$labels") == true ]] || break
       label_cursor=$(jq -er '.pageInfo.endCursor // error("Missing label cursor")' <<<"$labels") || exit 1
     done
+    [[ "$kind" != feature ]] || return 0
     blockers=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$candidate/dependencies/blocked_by?per_page=100") || exit 1
     blocker_count=$(jq -er '[.[][] | select(.state == "open")] | length' <<<"$blockers") || exit 1
     if (( blocker_count > 0 )); then
@@ -79,11 +89,12 @@ eligible() {
     fi
 }
 
+scan_feature() {
+local feature=$1 cursor='' args page connection candidate
 picked=
-cursor=
 open_tasks=false
 while :; do
-  args=(-f owner="$owner" -f repo="$repo" -F number="$parent")
+  args=(-f owner="$owner" -f repo="$repo" -F number="$feature")
   [[ -z "$cursor" ]] || args+=(-f cursor="$cursor")
   # shellcheck disable=SC2016
   page=$(gh api graphql -f query='
@@ -112,6 +123,8 @@ while :; do
   [[ $(jq -r '.pageInfo.hasNextPage' <<<"$connection") == true ]] || break
   cursor=$(jq -er '.pageInfo.endCursor // error("Missing sub-issue cursor")' <<<"$connection")
 done
+}
+scan_feature "$parent"
 
 comment() {
   local number=$1 body=$2
@@ -130,9 +143,12 @@ start_task() {
     assigned=$(gh api --paginate --slurp "repos/$GH_REPO/issues?state=open&assignee=copilot-swe-agent%5Bbot%5D&per_page=100")
     count=$(jq '[.[][] | select(.pull_request == null)] | length' <<<"$assigned")
   fi
-  if (( count >= 3 )); then
+  # Compare decimal strings to avoid shell integer overflow for large settings.
+  # shellcheck disable=SC2071
+  if (( ${#count} > ${#max_tasks} )) ||
+    { (( ${#count} == ${#max_tasks} )) && [[ "$count" == "$max_tasks" || "$count" > "$max_tasks" ]]; }; then
     echo "Copilot already has $count open tasks; stopping."
-    comment "$number" "Waiting: Copilot already has 3 tasks"
+    comment "$number" "Waiting: Copilot already has $max_tasks tasks"
     return
   fi
   if [[ "$DRY_RUN" == true ]]; then
@@ -161,12 +177,27 @@ else
     message="All tasks done; feature ready for review"
     comments=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$parent/comments?per_page=100")
     if jq -e --arg message "$message" 'any(.[][]; .body == $message)' <<<"$comments" >/dev/null; then
-      echo "Feature #$parent already has the review comment; stopping."
+      echo "Feature #$parent already has the review comment."
     else
       comment "$parent" "$message"
     fi
   fi
 fi
+
+# shellcheck disable=SC2016
+feature=$(gh api graphql -f query='
+    query FeatureParent($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) {
+        issue(number: $number) {
+          parent { number repository { nameWithOwner } issueType { name } }
+        }
+      }
+    }' -f owner="$owner" -f repo="$repo" -F number="$parent")
+epic=$(jq -er --arg repo "$GH_REPO" '
+    .data.repository.issue // error("Feature not found") |
+    .parent | if .repository.nameWithOwner == $repo and .issueType.name == "Epic" then .number else "" end
+  ' <<<"$feature")
+unparented=$(jq -r '.data.repository.issue.parent == null' <<<"$feature")
 
 blocking=$(gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE_NUMBER/dependencies/blocking?per_page=100")
 blocked_candidates=$(jq -r --arg repo "/repos/$GH_REPO" \
@@ -178,17 +209,65 @@ while IFS= read -r candidate; do
     query CandidateParent($owner: String!, $repo: String!, $number: Int!) {
       repository(owner: $owner, name: $repo) {
         issue(number: $number) {
-          parent { number repository { nameWithOwner } }
+          parent {
+            number state issueType { name } repository { nameWithOwner }
+            parent { number repository { nameWithOwner } issueType { name } }
+          }
         }
       }
     }' -f owner="$owner" -f repo="$repo" -F number="$candidate")
-  same_parent=$(jq -e --arg repo "$GH_REPO" --argjson parent "$parent" \
-    '.data.repository.issue // error("Candidate not found") | .parent.number == $parent and .parent.repository.nameWithOwner == $repo' <<<"$candidate_issue") || {
-    [[ "$same_parent" == false ]] || exit 1
-  }
-  [[ "$same_parent" == false ]] || continue
+  candidate_feature=$(jq -er --arg repo "$GH_REPO" --arg epic "$epic" --argjson unparented "$unparented" --argjson parent "$parent" '
+    .data.repository.issue // error("Candidate not found") | .parent |
+    if .number != $parent and .state == "OPEN" and .issueType.name == "Feature"
+      and .repository.nameWithOwner == $repo and
+      (if $epic != "" then
+        (.parent.number | tostring) == $epic and .parent.repository.nameWithOwner == $repo and .parent.issueType.name == "Epic"
+       else $unparented and .parent == null end)
+    then .number else "" end
+  ' <<<"$candidate_issue")
+  [[ -n "$candidate_feature" ]] || continue
+  eligible "$candidate_feature" feature || continue
   if eligible "$candidate"; then
     start_task "$candidate" "Started automatically after #$ISSUE_NUMBER was completed (it was blocking this task)."
-    break
+    exit 0
   fi
 done <<<"$blocked_candidates"
+
+if [[ "$open_tasks" == false && -n "$epic" ]]; then
+    cursor=
+    after_feature=false
+    while :; do
+      args=(-f owner="$owner" -f repo="$repo" -F number="$epic")
+      [[ -z "$cursor" ]] || args+=(-f cursor="$cursor")
+      # shellcheck disable=SC2016
+      page=$(gh api graphql -f query='
+        query EpicFeaturesPage($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+          repository(owner: $owner, name: $repo) {
+            issue(number: $number) {
+              subIssues(first: 100, after: $cursor) {
+                nodes { number state issueType { name } repository { nameWithOwner } }
+                pageInfo { hasNextPage endCursor }
+              }
+            }
+          }
+        }' "${args[@]}")
+      connection=$(jq -e '.data.repository.issue.subIssues // error("Epic sub-issues not found")' <<<"$page")
+      while IFS= read -r entry; do
+        number=$(jq -r '.number' <<<"$entry")
+        if [[ "$number" == "$parent" ]]; then after_feature=true; continue; fi
+        [[ "$after_feature" == true ]] || continue
+        if ! jq -e --arg repo "$GH_REPO" '.state == "OPEN" and .issueType.name == "Feature" and .repository.nameWithOwner == $repo' <<<"$entry" >/dev/null; then
+          continue
+        fi
+        if eligible "$number" feature; then
+          scan_feature "$number"
+          if [[ -n "$picked" ]]; then
+            start_task "$picked" "Started automatically: next feature after #$ISSUE_NUMBER (feature #$parent) was finished."
+            exit 0
+          fi
+        fi
+      done < <(jq -c '.nodes[]' <<<"$connection")
+      [[ $(jq -r '.pageInfo.hasNextPage' <<<"$connection") == true ]] || break
+      cursor=$(jq -er '.pageInfo.endCursor // error("Missing epic sub-issue cursor")' <<<"$connection")
+    done
+fi
