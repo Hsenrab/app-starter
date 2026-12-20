@@ -25,6 +25,16 @@ def test_owner_cannot_add_note_longer_than_200_characters(client):
 
 
 @pytest.mark.django_db
+def test_empty_note_shows_error_summary(client):
+    client.post("/dev/people/", {"email": "owner@example.invalid"})
+    response = client.post("/example/", {"text": "  "})
+    assert response.status_code == 400
+    assert b'href="#note-text"' in response.content
+    assert b"This field is required." in response.content
+    assert b'aria-describedby="note-error"' in response.content
+
+
+@pytest.mark.django_db
 def test_view_only_cannot_add_notes(client):
     client.post("/dev/people/", {"email": "viewer@example.invalid"})
     client.post("/example/", {"text": "sneaky"})

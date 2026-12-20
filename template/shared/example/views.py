@@ -25,15 +25,14 @@ def notes(request):
     can_add = request.person.level == Person.Level.OWNER
     form = NoteForm()
     if request.method == "POST":
-        text = request.POST.get("text", "").strip()
-        if text and can_add:
-            form = NoteForm({"text": text})
-            try:
-                add_note(request.person, text)
-            except ValidationError as error:
-                form.is_valid()
-                if not form.errors:
-                    form.add_error("text", error)
+        if can_add:
+            form = NoteForm(request.POST)
+            if form.is_valid():
+                try:
+                    add_note(request.person, form.cleaned_data["text"])
+                except ValidationError as error:
+                    form.add_error("text", error.messages[0])
+            if form.errors:
                 return render(
                     request,
                     "example/notes.html",
