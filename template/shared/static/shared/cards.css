@@ -65,7 +65,7 @@ details[open] > summary.card__heading::after {
   margin-block-start: var(--space-4);
 }
 
-main:has(.cards) {
+main:has(.card) {
   border: 0;
   background: transparent;
 }
@@ -89,7 +89,7 @@ main:has(.cards) {
 }
 
 @media (max-width: 600px) {
-  main:has(.cards) {
+  main:has(.card) {
     inline-size: calc(100% - var(--space-4));
     padding: var(--space-2) 0;
   }

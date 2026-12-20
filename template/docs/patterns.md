@@ -21,7 +21,7 @@ The grid keeps their markup order and stacks them when space is narrow.
 (default `250px`); cards can shrink below it to fit a narrower container. The
 `cards-container` makes the grid's gap and card padding respond to its width,
 using `--card-gap`, `--card-gap-narrow`, `--card-padding`, and
-`--card-padding-narrow` from `tokens.css`. A page containing a grid uses the
+`--card-padding-narrow` from `tokens.css`. A page containing a card uses the
 warm page background rather than the usual white main box.
 
 ## Card
