@@ -54,7 +54,15 @@ def test_actions_stamp_created_and_changed_by():
 
 @pytest.mark.django_db
 def test_page_shows_who_changed_note(client):
+    from django.utils import timezone
+
     client.post("/dev/people/", {"email": "owner@example.invalid"})
     client.post("/example/", {"text": "first note"})
     response = client.get("/example/")
-    assert b"Changed by owner@example.invalid, 0\xc2\xa0minutes ago" in response.content
+    today = timezone.localdate()
+    from django.utils.dateformat import format
+
+    assert (
+        f'Changed by owner@example.invalid, <time datetime="{today:%Y-%m-%d}">{format(today, "d M y")}</time>'.encode()
+        in response.content
+    )
