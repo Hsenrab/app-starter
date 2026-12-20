@@ -1,11 +1,12 @@
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from django import forms
 from django.contrib import messages
 from django.template import Context, Template
 from django.template.loader import render_to_string
+from django.utils import timezone as django_timezone
 
 pytestmark = pytest.mark.area_pages
 
@@ -101,3 +102,15 @@ def test_dates_and_confirmation_values():
         "shared/patterns/value.html", {"value": date(2026, 9, 8)}
     )
     assert '<time datetime="2026-09-08">08 Sep 26</time>' in content
+
+
+def test_datetime_uses_local_date_for_confirmation():
+    value = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
+    with django_timezone.override("America/New_York"):
+        content = render_to_string("shared/patterns/value.html", {"value": value})
+        assert '<time datetime="2026-12-07">07 Dec 26</time>' in content
+        template = Template(
+            "{% load shared_ui tz %}{% localtime off %}"
+            "{{ value|display_date }}{% endlocaltime %}"
+        )
+        assert template.render(Context({"value": value})) == "08 Dec 26"

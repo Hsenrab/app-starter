@@ -23,7 +23,7 @@ def is_date(value):
     return isinstance(value, date)
 
 
-@register.filter
+@register.filter(expects_localtime=True)
 def display_date(value):
     if isinstance(value, date):
         return dateformat.format(value, settings.DATE_FORMAT)
