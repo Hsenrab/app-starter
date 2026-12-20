@@ -20,9 +20,9 @@ for path in docs.rglob("*"):
             if re.search(r"spec[\s-]*kit", line, re.IGNORECASE):
                 historical = path == docs / "shared/decisions.md" and (
                     line == "## Former Spec Kit decisions"
-                    or line == "**DEC-92 No Spec Kit** *(20 Dec 2026, Hannah)*: Big features are shaped with the committee, HOW entries and detailed task issues."
-                    or line == "| **DEC-29 Copier owns `.specify/`** *(replaced 20 Dec 2026 by DEC-92)* | Spec Kit is installed and upgraded only in the starter, at a pinned version | Two tools managing the same files would conflict |"
-                    or line == "| **DEC-30 No Spec Kit extensions** *(replaced 20 Dec 2026 by DEC-92)* | Not `taskstoissues` or `agent-context` | Too fine-grained; I manage the instructions myself |"
+                    or line == "**DEC-96 No Spec Kit** *(20 Dec 2026, Hannah)*: Big features are shaped with the committee, HOW entries and detailed task issues."
+                    or line == "| **DEC-29 Copier owns `.specify/`** *(replaced 20 Dec 2026 by DEC-96)* | Spec Kit is installed and upgraded only in the starter, at a pinned version | Two tools managing the same files would conflict |"
+                    or line == "| **DEC-30 No Spec Kit extensions** *(replaced 20 Dec 2026 by DEC-96)* | Not `taskstoissues` or `agent-context` | Too fine-grained; I manage the instructions myself |"
                 )
                 if not historical:
                     sys.exit(f"Unexpected Spec Kit reference: {path}:{number}")
