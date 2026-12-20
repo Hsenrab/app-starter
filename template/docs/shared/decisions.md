@@ -40,7 +40,7 @@ All decisions below were agreed on 6 December 2026 unless marked otherwise (e.g.
 | **DEC-78 Starter repo is public** *(8 Dec)* | `app-starter` is public, so Copier and GitHub Actions fetch it with no credentials. Never put a token in a template URL (Copier saves it in the answers file). App repos may stay private | No keys or tokens to manage; the starter holds no secrets (DEC-66) |
 | **DEC-80 Line endings** *(8 Dec)* | The starter ships a `.gitattributes`: LF for text, CRLF for `.ps1`, images binary, the vendored skill folder marked `linguist-vendored` | Windows laptop, Linux dev container and Copilot; avoids noisy diffs and broken scripts |
 | **DEC-10 Starter tested and versioned** | Starter CI generates and checks apps before each tagged release (`0.x` while young), with a changelog | One broken release would break all three apps |
-| **DEC-73 Starter in two versions, two tracks** *(8 Dec)* | **v0.1 "works on my laptop":** app template and dev container, checks, Copilot set-up, repo rules. **v0.2 "on Azure":** sign-in and deploy. Track A (docs, GitHub settings, Copier, Look and feel spikes, then v0.1) and Track B (Deploy and restore, then Sign-in spikes, then v0.2) run in parallel. v0.2 builds on the v0.1 template, not on spike code. Everything else, including Spec Kit, still arrives when an app needs it | The first badges epic only reads imported data, so it needs no Azure; the Azure unknowns still get answered early |
+| **DEC-73 Starter in two versions, two tracks** *(8 Dec)* | **v0.1 "works on my laptop":** app template and dev container, checks, Copilot set-up, repo rules. **v0.2 "on Azure":** sign-in and deploy. Track A (docs, GitHub settings, Copier, Look and feel spikes, then v0.1) and Track B (Deploy and restore, then Sign-in spikes, then v0.2) run in parallel. v0.2 builds on the v0.1 template, not on spike code. Everything else still arrives when an app needs it | The first badges epic only reads imported data, so it needs no Azure; the Azure unknowns still get answered early |
 | **DEC-74 In Progress limit** *(8 Dec)* | One "me" item in progress at a time (a spike or by-hand task), plus 2–3 Copilot tasks. When short of time, Track A first | Hobby time is evenings and weekends; too much half-done is the real risk |
 
 ## Documentation
@@ -82,7 +82,7 @@ All decisions below were agreed on 6 December 2026 unless marked otherwise (e.g.
 
 | ID | Decision | Why |
 |---|---|---|
-| **DEC-70 Epics, features, tasks** *(7 Dec)* | Three issue levels: **Epic** (a bigger goal; the one type added to GitHub's defaults), **Feature** (something a user can do; own branch), **Task** (one pull request; replaces the word "slice"). Spikes and template updates are Tasks with a title prefix; a Task without a parent feature goes straight to main with my review. Spec Kit's smaller "tasks" are grouped into our Task issues. Detail in How I Work | Plain, familiar words; epics group features without adding process |
+| **DEC-70 Epics, features, tasks** *(7 Dec)* | Three issue levels: **Epic** (a bigger goal; the one type added to GitHub's defaults), **Feature** (something a user can do; own branch), **Task** (one pull request; replaces the word "slice"). Spikes and template updates are Tasks with a title prefix; a Task without a parent feature goes straight to main with my review. Detail in How I Work | Plain, familiar words; epics group features without adding process |
 | **DEC-23 Just-in-time tasks** | Break down only the next feature; 2–3 ready tasks per app, no more than about 5 | Tasks written too early go stale |
 | **DEC-83 A task fits one Copilot session** *(8 Dec)* | Copilot's cloud sessions stop after 59 minutes (a hard limit). Every Copilot task is sized to finish in about 30–40 minutes of its work, and says so: "if short of time, commit what works and list what's left in the pull request description". If a session ends unfinished, I comment `@copilot continue: <what's left>` on the pull request, which starts a fresh session | The sample-page session ran out before finishing its description, screenshots and checks |
 | **DEC-84 Starter builds on main until v0.1** *(8 Dec)* | Until the starter's first tag (v0.1), its task pull requests go straight to `main`; no feature branches in `app-starter`. Apps only ever use **tagged** starter versions, so an unfinished `main` never reaches them. Apps keep feature branches (DEC-45) | Feature branches added a base-branch choice and catch-up merges to every task with no benefit before release |
@@ -92,15 +92,17 @@ All decisions below were agreed on 6 December 2026 unless marked otherwise (e.g.
 | **DEC-24 "Scope exceeded"** | Copilot stops and proposes a split in the pull request; I create the tasks | Keeps tasks small |
 | **DEC-50 Weekly "what annoyed me"** | One line a week; fix the biggest annoyance | Simpler than six measures |
 
-## Spec Kit
+## Former Spec Kit decisions
+
+**DEC-92 No Spec Kit** *(20 Dec 2026, Hannah)*: Big features are shaped with the committee, HOW entries and detailed task issues.
 
 | ID | Decision | Why |
 |---|---|---|
-| **DEC-26 When** | Only for a new concept, more than 2 HOW entries, or anything shared | A clear trigger |
-| **DEC-27 Flow-forward** | Finished specs are history and never edited; `how-it-works.md` is the truth | Stale specs mislead Copilot |
-| **DEC-28 One task at a time** | Specs are split into task issues and built one task at a time | Whole-spec builds made huge pull requests in Journey |
-| **DEC-29 Copier owns `.specify/`** | Spec Kit is installed and upgraded only in the starter, at a pinned version | Two tools managing the same files would conflict |
-| **DEC-30 No Spec Kit extensions** | Not `taskstoissues` or `agent-context` | Too fine-grained; I manage the instructions myself |
+| **DEC-26 When** *(replaced 20 Dec 2026 by DEC-92)* | Only for a new concept, more than 2 HOW entries, or anything shared | A clear trigger |
+| **DEC-27 Flow-forward** *(replaced 20 Dec 2026 by DEC-92)* | Finished specs are history and never edited; `how-it-works.md` is the truth | Stale specs mislead Copilot |
+| **DEC-28 One task at a time** *(replaced 20 Dec 2026 by DEC-92)* | Specs are split into task issues and built one task at a time | Whole-spec builds made huge pull requests in Journey |
+| **DEC-29 Copier owns `.specify/`** *(replaced 20 Dec 2026 by DEC-92)* | Spec Kit is installed and upgraded only in the starter, at a pinned version | Two tools managing the same files would conflict |
+| **DEC-30 No Spec Kit extensions** *(replaced 20 Dec 2026 by DEC-92)* | Not `taskstoissues` or `agent-context` | Too fine-grained; I manage the instructions myself |
 
 ## Apps
 
