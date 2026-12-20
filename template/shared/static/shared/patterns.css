@@ -121,7 +121,7 @@ main:has(.card) {
 
 .bar__segment { flex: 1; }
 .bar__segment--done { background: var(--card-colour, var(--accent)); }
-.bar__smooth { flex: 1; min-inline-size: 0; inline-size: 100%; border: 0; overflow: hidden; }
+.bar__smooth { flex: 1; min-inline-size: 0; inline-size: 100%; border: 0; overflow: hidden; -webkit-appearance: none; appearance: none; }
 .bar__smooth::-webkit-progress-bar { background: transparent; }
 .bar__smooth::-webkit-progress-value { background: var(--card-colour, var(--accent)); border-radius: var(--radius); }
 .bar__smooth::-moz-progress-bar { background: var(--card-colour, var(--accent)); border-radius: var(--radius); }
