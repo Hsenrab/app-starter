@@ -59,15 +59,16 @@ body {
 
 @media (max-width: 700px) {
   .site-header {
+    position: relative;
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) 80px;
     gap: 0 var(--space-3);
   }
 
   .site-nav--wide { display: none; }
-  .site-nav--narrow { display: block; grid-column: 2; grid-row: 1 / 3; align-self: start; }
-  .site-header .site-person { grid-column: 1; margin: 0; }
-  .site-menu[open] { min-inline-size: 8rem; }
+  .site-nav--narrow { display: block; grid-column: 1 / -1; grid-row: 3; }
+  .site-header .site-person { grid-column: 1 / -1; margin: 0; }
+  .site-menu summary { position: absolute; inset-block-start: var(--space-3); inset-inline-end: var(--space-5); }
   .site-menu a { display: flex; }
 }
 

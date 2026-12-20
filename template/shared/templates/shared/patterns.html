@@ -14,7 +14,7 @@
     {% include "shared/patterns/error_summary.html" with form=example_form only %}
     {% for field in example_form %}
       <p><label for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {% for error in field.errors %}<span class="field-error" id="{{ field.id_for_label }}-error">{{ error }}</span>{% endfor %}
+      {% if field.errors %}<span class="field-error" id="{{ field.auto_id }}_error">{% for error in field.errors %}{{ error }} {% endfor %}</span>{% endif %}
       {{ field }}</p>
     {% endfor %}
   </form>

@@ -16,6 +16,8 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     client.post("/dev/people/", {"email": "owner@example.invalid"})
     assert b'href="/dev/patterns/"' in client.get("/").content
     content = client.get("/dev/patterns/").content.decode()
+    assert 'aria-describedby="id_email_error"' in content
+    assert 'id="id_email_error"' in content
     assert content.count('class="cards"') == 4
     assert content.count('class="cards-container"') == 4
     assert content.count('class="card"') == 12
