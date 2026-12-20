@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.template.loader import render_to_string
 
 pytestmark = pytest.mark.area_pages
 
@@ -13,7 +14,10 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     content = client.get("/dev/patterns/").content.decode()
     assert content.count('class="cards"') == 4
     assert content.count('class="cards-container"') == 4
-    assert content.count('class="card"') == 12
+    card_gallery = content.split(
+        '<section class="patterns-section patterns-progress-examples">'
+    )[0]
+    assert card_gallery.count('class="card"') == 12
     assert content.count("--card-colour:") == 8
     assert content.count('<summary class="card__heading">') == 2
     narrow = content.split(
@@ -41,3 +45,72 @@ def test_patterns_gallery_is_development_only(client, settings, development, azu
     settings.DEVELOPMENT = development
     settings.AZURE = azure
     assert client.get("/dev/patterns/").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("context", "description", "segments", "filled", "extra", "percent"),
+    [
+        ({"done": 0, "needed": 7}, "0 of 7 done", 7, 0, "", "0%"),
+        ({"done": 7, "needed": 7}, "7 of 7 done", 7, 7, "", "100%"),
+        ({"done": 5, "needed": 7}, "5 of 7 done", 7, 5, "", "71%"),
+        ({"done": 5, "needed": 4}, "5 of 4 done", 4, 4, "+1", "125%"),
+        ({"done": 15, "needed": 20}, "15 of 20 done", 0, 0, "", "75%"),
+        (
+            {"done": 445, "needed": 240, "unit": "min"},
+            "445 of 240 min done",
+            0,
+            0,
+            "+",
+            "185%",
+        ),
+        ({"flags": [True, False, True]}, "2 of 3 done: parts 1 and 3", 3, 2, "", "67%"),
+    ],
+)
+def test_progress_bar_examples(context, description, segments, filled, extra, percent):
+    content = render_to_string("shared/patterns/bar.html", context)
+    assert f'aria-label="{description}' in content
+    assert content.count('class="bar__segment') == segments
+    assert content.count("bar__segment--done") == filled
+    assert percent in content
+    if extra:
+        assert f'class="bar__extra">{extra}</span>' in content
+    if segments == 0:
+        assert '<progress class="bar__smooth"' in content
+        assert f'value="{min(context["done"], context["needed"])}"' in content
+    if "flags" in context:
+        assert re.findall(r'class="bar__segment( bar__segment--done)?"', content) == [
+            " bar__segment--done",
+            "",
+            " bar__segment--done",
+        ]
+
+
+@pytest.mark.parametrize("size", ["auto", "full", "compact", "mini"])
+def test_progress_bar_size_and_optional_percent(size):
+    content = render_to_string(
+        "shared/patterns/bar.html",
+        {
+            "done": 5,
+            "needed": 7,
+            "size": size,
+            "show_percent": False,
+            "label": "Skills",
+        },
+    )
+    assert f'bar--{size}"' in content
+    assert "Skills" in content
+    assert "bar__percent" not in content
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [
+        ("complete", "Complete"),
+        ("in_progress", "In progress"),
+        ("not_started", "Not started"),
+    ],
+)
+def test_status_label(status, text):
+    assert f">{text}</span>" in render_to_string(
+        "shared/patterns/status.html", {"status": status}
+    )

@@ -14,4 +14,12 @@ def patterns(request):
 
 
 def show_patterns(request):
-    return render(request, "shared/patterns.html")
+    examples = [
+        {"label": "Not started", "done": 0, "needed": 7},
+        {"label": "Complete", "done": 7, "needed": 7},
+        {"label": "Over target", "done": 5, "needed": 4},
+        {"label": "Many parts", "done": 15, "needed": 20},
+        {"label": "Minutes", "done": 445, "needed": 240, "unit": "min"},
+        {"label": "Parts 1 and 3", "flags": [True, False, True]},
+    ]
+    return render(request, "shared/patterns.html", {"progress_examples": examples})

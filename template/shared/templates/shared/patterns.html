@@ -12,4 +12,30 @@
     {% include "shared/pattern_cards.html" with narrow=True %}
   </div>
 </section>
+<section class="patterns-section patterns-progress-examples">
+  <h2>Progress bars</h2>
+  <p>The automatic size follows the space available. The other sizes can be chosen explicitly.</p>
+  <article class="card">
+    <h3>Wide card</h3>
+    {% include "shared/pattern_progress.html" %}
+  </article>
+  <article class="card patterns-progress-narrow">
+    <h3>Narrow card</h3>
+    {% include "shared/pattern_progress.html" %}
+  </article>
+  <article class="card patterns-progress-mini">
+    <h3>Very narrow card</h3>
+    {% include "shared/patterns/bar.html" with done=5 needed=7 label="Automatic" only %}
+  </article>
+  <article class="card">
+    <h3>Examples</h3>
+    {% for example in progress_examples %}
+      {% include "shared/patterns/bar.html" with done=example.done needed=example.needed flags=example.flags unit=example.unit label=example.label only %}
+    {% endfor %}
+  </article>
+  <h2>Status labels</h2>
+  <p>{% include "shared/patterns/status.html" with status="complete" only %} ·
+    {% include "shared/patterns/status.html" with status="in_progress" only %} ·
+    {% include "shared/patterns/status.html" with status="not_started" only %}</p>
+</section>
 {% endblock %}

@@ -21,3 +21,13 @@
   --card-gap: var(--space-5);
   --card-gap-narrow: var(--space-3);
 }
+
+/* Progress-bar container breakpoints: compact below 360px, mini below 210px. */
+@container progress-bar (max-width: 360px) {
+  .bar--auto .bar__percent { display: none; }
+}
+
+@container progress-bar (max-width: 210px) {
+  .bar--auto .bar__visual { display: none; }
+  .bar--auto .bar__count-space { display: none; }
+}

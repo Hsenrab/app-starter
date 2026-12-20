@@ -57,3 +57,28 @@ the tint strength for all cards (default `18%`).
 
 **Setting:** `--card-colour` works exactly as on a card; omit it for the app
 accent. Add `open` to `details` if the content should start expanded.
+
+## Progress bar
+
+Include `shared/patterns/bar.html` with either `done` and `needed` counts or
+`flags`, an ordered list of booleans. A flag shows exactly which part is done:
+
+```django
+{% include "shared/patterns/bar.html" with flags=parts_done label="Skills" only %}
+{% include "shared/patterns/bar.html" with done=minutes needed=goal unit="min" label="Time" only %}
+```
+
+An optional `size` is `auto` (the default), `full`, `compact`, or `mini`.
+Auto responds to the bar's container; its two breakpoints are in `tokens.css`.
+Full shows the count, bar and percentage, compact omits the percentage, and
+mini shows only the count. Pass `show_percent=False` to hide the percentage.
+Counts must be non-negative integers. More than 12 parts and all bars with a
+`unit` use a smooth bar. The fill uses the enclosing `--card-colour`, or the
+accent if there is none. Screen readers hear the count and, for segmented bars,
+which parts are done.
+
+## Status label
+
+Include `shared/patterns/status.html` with `status="complete"`,
+`status="in_progress"`, or `status="not_started"`. The text is always shown;
+the colours use the status tokens in `tokens.css`.

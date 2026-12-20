@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "shared.access",
     "shared.example",
+    "shared.ui",
     APP_NAME,
 ]
 MIDDLEWARE = [
