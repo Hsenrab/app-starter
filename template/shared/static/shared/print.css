@@ -61,6 +61,10 @@
     gap: var(--space-3);
   }
 
+  .card {
+    --_card-padding: var(--space-3);
+  }
+
   .card,
   .empty-state {
     padding: var(--space-3);

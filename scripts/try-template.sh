@@ -7,6 +7,27 @@ if [[ "$(copier --version)" != "copier 9.19.1" ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# area: checks
+python - "$root/template/docs" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+docs = Path(sys.argv[1])
+for path in docs.rglob("*"):
+    if path.is_file():
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            if re.search(r"spec[\s-]*kit", line, re.IGNORECASE):
+                historical = path == docs / "shared/decisions.md" and (
+                    line == "## Former Spec Kit decisions"
+                    or line == "**DEC-96 No Spec Kit** *(20 Dec 2026, Hannah)*: Big features are shaped with the committee, HOW entries and detailed task issues."
+                    or line == "| **DEC-29 Copier owns `.specify/`** *(replaced 20 Dec 2026 by DEC-96)* | Spec Kit is installed and upgraded only in the starter, at a pinned version | Two tools managing the same files would conflict |"
+                    or line == "| **DEC-30 No Spec Kit extensions** *(replaced 20 Dec 2026 by DEC-96)* | Not `taskstoissues` or `agent-context` | Too fine-grained; I manage the instructions myself |"
+                )
+                if not historical:
+                    sys.exit(f"Unexpected Spec Kit reference: {path}:{number}")
+print("No active Spec Kit guidance in template docs")
+PY
 task_chain_files=(
   .github/workflows/task-chain-1-review.yml
   .github/workflows/task-chain-2-follow-ups.yml
@@ -149,6 +170,7 @@ files=(
   docs/how-it-works.md
   docs/design.md
   docs/decisions.md
+  docs/patterns.md
   docs/shared/architecture.md
   docs/shared/decisions.md
   .github/workflows/check.yml
@@ -197,6 +219,7 @@ files=(
 for file in "${files[@]}"; do
   test -f "$tmp/app/$file"
 done
+grep -Fqx 'docs/patterns.md' "$tmp/app/shared/starter-owned.txt"
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
 grep -Fq 'Always finish with the finish-a-task skill (`.github/skills/finish-a-task/SKILL.md`). The pull request description must use its task-note headings exactly, including "Review comments not fixed", even when that section is empty.' "$tmp/app/.github/instructions/shared.instructions.md"
 echo "Generated app files:"

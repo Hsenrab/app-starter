@@ -118,7 +118,6 @@ shared/                      S
 tests/
   shared/                    S
   <app>/                     A     mostly action tests
-specs/                       A   only once Spec Kit is needed
 ```
 
 - Shared folders are created **when an app first needs them**; `access` and `example` exist from day one.
