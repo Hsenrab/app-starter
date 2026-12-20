@@ -1,5 +1,6 @@
 # Shared page patterns
 
+Follow the [shared style guide](shared/style-guide.md) for the look and page rules.
 See `/dev/patterns/` in development for examples. Use the shared stylesheet;
 do not copy the CSS into an app.
 

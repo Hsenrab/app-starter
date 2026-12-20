@@ -14,6 +14,10 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert content.count('class="cards"') == 4
     assert content.count('class="cards-container"') == 4
     assert content.count('class="card"') == 12
+    assert content.count('type="checkbox"') == 2
+    assert content.count('type="radio"') == 2
+    assert "<legend>Choose activities</legend>" in content
+    assert "<legend>Choose a time</legend>" in content
     assert content.count("--card-colour:") == 8
     assert content.count('<summary class="card__heading">') == 2
     narrow = content.split(

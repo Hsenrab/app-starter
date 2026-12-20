@@ -3,6 +3,20 @@
 {% block content %}
 <h1>Shared patterns</h1>
 <p>Cards arrange themselves to fit the space available.</p>
+<section class="card patterns-section">
+  <h2>Form choices</h2>
+  <fieldset>
+    <legend>Choose activities</legend>
+    <label><input type="checkbox" name="activity" value="walking"> Walking</label>
+    <label><input type="checkbox" name="activity" value="reading"> Reading</label>
+  </fieldset>
+  <fieldset>
+    <legend>Choose a time</legend>
+    <label><input type="radio" name="time" value="morning"> Morning</label>
+    <label><input type="radio" name="time" value="evening"> Evening</label>
+  </fieldset>
+  <button type="button">Apply</button>
+</section>
 <h2>Card grid</h2>
 {% include "shared/pattern_cards.html" %}
 <section class="patterns-section patterns-narrow-example">
