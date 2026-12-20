@@ -9,14 +9,20 @@ do not copy the CSS into an app.
 The grid keeps their markup order and stacks them when space is narrow.
 
 ```html
-<div class="cards">
-  <article class="card">First card</article>
-  <article class="card">Second card</article>
+<div class="cards-container">
+  <div class="cards">
+    <article class="card">First card</article>
+    <article class="card">Second card</article>
+  </div>
 </div>
 ```
 
 **Setting:** `--card-min` sets the preferred minimum card width on the grid
-(default `250px`); cards can shrink below it to fit a narrower container.
+(default `250px`); cards can shrink below it to fit a narrower container. The
+`cards-container` makes the grid's gap and card padding respond to its width,
+using `--card-gap`, `--card-gap-narrow`, `--card-padding`, and
+`--card-padding-narrow` from `tokens.css`. A page containing a grid uses the
+warm page background rather than the usual white main box.
 
 ## Card
 
@@ -32,7 +38,8 @@ is optional; choose a heading level that fits the page.
 
 **Setting:** `--card-colour` sets the edge and heading tint for that card.
 Omit it to use the app accent. Text stays the normal dark text; the tint is
-deliberately light even when the chosen colour is dark.
+deliberately light even when the chosen colour is dark. `--card-tint` controls
+the tint strength for all cards (default `18%`).
 
 ## Folded card
 

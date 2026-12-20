@@ -10,9 +10,10 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert b'href="/dev/patterns/"' in client.get("/").content
     content = client.get("/dev/patterns/").content.decode()
     assert content.count('class="cards"') == 2
-    assert content.count('class="card"') == 12
-    assert content.count("--card-colour:") == 8
-    assert content.count('<summary class="card__heading">') == 2
+    assert content.count('class="cards-container"') == 2
+    assert content.count('class="card"') == 8
+    assert content.count("--card-colour:") == 6
+    assert content.count('<summary class="card__heading">') == 1
 
 
 @pytest.mark.parametrize(("development", "azure"), [(False, False), (True, True)])

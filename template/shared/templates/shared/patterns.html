@@ -5,8 +5,9 @@
 <p>Cards arrange themselves to fit the space available.</p>
 <h2>Card grid</h2>
 {% include "shared/pattern_cards.html" %}
-<h2 class="patterns-section">Narrow space</h2>
-<div class="patterns-narrow">
-  {% include "shared/pattern_cards.html" %}
-</div>
+<section class="patterns-section patterns-narrow-example">
+  <h2>Narrow space</h2>
+  {% include "shared/pattern_cards.html" with narrow=True %}
+  <p>Cards also fit into a narrow part of a wider page.</p>
+</section>
 {% endblock %}

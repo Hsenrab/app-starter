@@ -1,4 +1,4 @@
-<div class="cards">
+<div class="cards-container"><div class="cards">
   <article class="card" style="--card-colour: #a74236">
     <header class="card__heading"><h3>Terracotta</h3></header>
     <p>A warm colour for a group of related information.</p>
@@ -7,6 +7,7 @@
     <header class="card__heading"><h3>Green</h3></header>
     <p>Each card takes its edge and heading tint from one colour.</p>
   </article>
+  {% if not narrow %}
   <article class="card" style="--card-colour: #73529a">
     <header class="card__heading"><h3>Plum</h3></header>
     <p>Cards stay in the same order as the space changes.</p>
@@ -25,4 +26,5 @@
       <p>Native details and summary open and close without JavaScript.</p>
     </details>
   </article>
-</div>
+  {% endif %}
+</div></div>

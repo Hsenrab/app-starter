@@ -15,5 +15,9 @@
   --content-width: 1040px;
   --card-min: 250px;
   --card-edge: 4px;
-  --card-tint: 10%;
+  --card-tint: 18%;
+  --card-padding: var(--space-5);
+  --card-padding-narrow: var(--space-3);
+  --card-gap: var(--space-5);
+  --card-gap-narrow: var(--space-3);
 }
