@@ -17,7 +17,7 @@
 .card__heading {
   padding: var(--space-3);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--card-colour, var(--accent)) var(--card-tint), white);
+  background: color-mix(in srgb, var(--card-colour, var(--accent)) var(--card-tint), var(--surface));
   color: var(--text);
 }
 
