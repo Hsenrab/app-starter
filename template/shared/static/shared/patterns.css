@@ -133,7 +133,8 @@ main:has(.card) {
 .status--in-progress { color: var(--warn); }
 .status--not-started { color: var(--muted); }
 
-.patterns-progress-narrow { max-inline-size: 250px; }
+.patterns-progress-wide { --card-colour: #317153; }
+.patterns-progress-narrow { max-inline-size: 300px; }
 .patterns-progress-mini { max-inline-size: 190px; }
 .patterns-progress-examples .card { margin-block-end: var(--space-4); }
 .patterns-progress-examples .bar-container { margin-block: var(--space-3); }
