@@ -7,7 +7,7 @@
     <header class="card__heading"><h3>Green</h3></header>
     <p>Each card takes its edge and heading tint from one colour.</p>
   </article>
-  {% if not narrow %}
+  {% if narrow %}</div></div><div class="cards-container"><div class="cards">{% endif %}
   <article class="card" style="--card-colour: #73529a">
     <header class="card__heading"><h3>Plum</h3></header>
     <p>Cards stay in the same order as the space changes.</p>
@@ -16,6 +16,7 @@
     <header class="card__heading"><h3>Ochre</h3></header>
     <p>Use a card to make a distinct piece of content easy to scan.</p>
   </article>
+  {% if narrow %}</div></div><div class="cards-container"><div class="cards">{% endif %}
   <article class="card">
     <header class="card__heading"><h3>App accent</h3></header>
     <p>Without a colour, a card uses the app's accent.</p>
@@ -26,5 +27,4 @@
       <p>Native details and summary open and close without JavaScript.</p>
     </details>
   </article>
-  {% endif %}
 </div></div>
