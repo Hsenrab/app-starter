@@ -1,0 +1,12 @@
+{% extends "shared/base.html" %}
+{% block title %}Shared patterns | {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Shared patterns</h1>
+<p>Cards arrange themselves to fit the space available.</p>
+<h2>Card grid</h2>
+{% include "shared/pattern_cards.html" %}
+<h2 class="patterns-section">Narrow space</h2>
+<div class="patterns-narrow">
+  {% include "shared/pattern_cards.html" %}
+</div>
+{% endblock %}

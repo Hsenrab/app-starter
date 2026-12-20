@@ -13,4 +13,7 @@
   --focus-width: 3px;
   --leading: 1.5;
   --content-width: 1040px;
+  --card-min: 250px;
+  --card-edge: 4px;
+  --card-tint: 10%;
 }

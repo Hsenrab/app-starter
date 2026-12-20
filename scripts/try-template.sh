@@ -149,6 +149,7 @@ files=(
   docs/how-it-works.md
   docs/design.md
   docs/decisions.md
+  docs/patterns.md
   docs/shared/architecture.md
   docs/shared/decisions.md
   .github/workflows/check.yml
@@ -197,6 +198,7 @@ files=(
 for file in "${files[@]}"; do
   test -f "$tmp/app/$file"
 done
+grep -Fqx 'docs/patterns.md' "$tmp/app/shared/starter-owned.txt"
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
 grep -Fq 'Always finish with the finish-a-task skill (`.github/skills/finish-a-task/SKILL.md`). The pull request description must use its task-note headings exactly, including "Review comments not fixed", even when that section is empty.' "$tmp/app/.github/instructions/shared.instructions.md"
 echo "Generated app files:"
