@@ -69,7 +69,10 @@ def test_patterns_gallery_is_development_only(client, settings, development, azu
 def test_progress_bar_examples(context, description, segments, filled, extra, percent):
     content = render_to_string("shared/patterns/bar.html", context)
     assert f'aria-label="{description}' in content
-    assert content.count('class="bar__segment') == segments
+    assert (
+        len(re.findall(r'class="bar__segment(?: bar__segment--done)?"', content))
+        == segments
+    )
     assert content.count("bar__segment--done") == filled
     assert percent in content
     if extra:

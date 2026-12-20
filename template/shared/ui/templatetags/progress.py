@@ -5,7 +5,7 @@ register = template.Library()
 
 @register.simple_tag
 def progress_data(done, needed, flags, unit, size, show_percent):
-    if flags is not None:
+    if flags is not None and flags != "":
         flags = list(flags)
         needed = len(flags)
         done = sum(bool(flag) for flag in flags)
