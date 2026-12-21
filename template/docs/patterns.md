@@ -84,6 +84,8 @@ an optional `accessible_name`. Choices use the tick-list fields; pass
 `single=True` for one choice. `hidden_choices` contains selected choices not
 in the current results, so they are submitted with the next filter change.
 Validate submitted choices against the choices the person may access.
+For a single-choice picker, use the last submitted `chosen` value: it replaces
+any previously selected hidden value.
 
 The form submits `q`, select and chip names, and repeated `chosen` values.
 The view filters its choices, builds the context, and returns
@@ -92,7 +94,11 @@ the full page for an `HX-History-Restore-Request`). Otherwise it renders the
 full page. See `shared/ui/views.py` for a working example. Preserve selected
 values in the Clear URL. HTMX 2.0.8 is served locally and updates the URL;
 without JavaScript the Apply button submits the same form. Put a pick list
-inside native `details` to offer a folded "Chosen: … Change" summary.
+inside native `details` to offer a folded "Chosen: … Change" summary. To
+update that summary after a choice changes, return a span with the ID
+`{{ picker_id }}-chosen` and `hx-swap-oob="true"` in the HTMX response, as
+the gallery does. History snapshots are disabled for the picker so Back
+reconstructs the controls from the URL rather than restoring stale values.
 
 ## Tag
 

@@ -68,7 +68,7 @@
   {% include "shared/patterns/pick_list.html" with picker_id="picker" %}
   <h3>Folded pick list</h3>
   <details>
-    <summary>Chosen: {{ chosen_labels|join:", "|default:"None" }} · <span class="change-link">Change</span></summary>
+    <summary>Chosen: <span id="folded-picker-chosen">{{ chosen_labels|join:", "|default:"None" }}</span> · <span class="change-link">Change</span></summary>
     {% include "shared/patterns/pick_list.html" with picker_id="folded-picker" %}
   </details>
 </section>

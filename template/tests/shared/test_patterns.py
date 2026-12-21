@@ -126,6 +126,7 @@ def test_pick_list_chips_and_history_restore(client):
     assert b'id="folded-picker-results"' in response.content
     assert b"Showing 5 of 30" in response.content
     assert b"Favourites, Available, New" in response.content
+    assert b'id="folded-picker-chosen" hx-swap-oob="true"' in response.content
     response = client.get(
         "/dev/patterns/",
         HTTP_HX_REQUEST="true",
@@ -135,6 +136,7 @@ def test_pick_list_chips_and_history_restore(client):
     assert (
         b'<noscript><button type="submit">Apply</button></noscript>' in response.content
     )
+    assert b'hx-swap="outerHTML" hx-history="false"' in response.content
 
 
 def test_tick_list_and_tag_rendering():
