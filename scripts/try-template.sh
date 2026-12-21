@@ -246,6 +246,7 @@ echo "Generated app files:"
 
 python - "$tmp/template/copier.yml" "$tmp/app" "$root" <<'PY'
 import fnmatch
+import re
 import sys
 from pathlib import Path
 
@@ -255,6 +256,21 @@ from jinja2 import Environment
 config = yaml.safe_load(Path(sys.argv[1]).read_text())
 app = Path(sys.argv[2])
 repo = Path(sys.argv[3])
+for path in (app / ".devcontainer").rglob("*"):
+    if not path.is_file():
+        continue
+    for line in path.read_text().splitlines():
+        match = re.match(
+            r"""^\s*(?:["']?image["']?\s*:\s*|FROM\s+(?:--\S+\s+)*)([^\s#]*)""",
+            line,
+            re.IGNORECASE,
+        )
+        if match:
+            image = match.group(1).strip("\"',")
+            registry, separator, _ = image.partition("/")
+            if not separator or not ("." in registry or ":" in registry or registry == "localhost"):
+                sys.exit(f"Dev container image needs a registry: {path}: {image}")
+print("Generated dev container image registries checked (area: checks)")
 pr_template = app / ".github/pull_request_template.md"
 expected_headings = [
     "## Summary",
