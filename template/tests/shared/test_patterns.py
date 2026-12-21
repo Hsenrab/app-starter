@@ -47,7 +47,8 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert "445 / 240 min" in content
     assert "<h3>Segment labels</h3>" in content
     assert 'aria-label="Artist: 2 of 3 done"' in content
-    assert "<script" not in content.lower()
+    assert len(re.findall(r"<script\b", content, re.IGNORECASE)) == 1
+    assert '<script src="/static/shared/htmx-2.0.8.min.js" defer></script>' in content
     assert content.count('class="bars"') == 4
     examples = content.split("<h3>Examples</h3>", 1)[1].split("</article>", 1)[0]
     assert 'class="bars"' in examples
