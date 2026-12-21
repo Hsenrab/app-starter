@@ -1,6 +1,6 @@
 <div id="{{ picker_id }}-results" aria-live="polite">
-  <p>Showing {{ choices|length }} of {{ total }}{% if active_filters %} · {{ active_filters|join:", " }}{% endif %} · <a href="{{ clear_url }}">Clear</a></p>
-  {% for choice in hidden_choices %}<input type="hidden" name="chosen" value="{{ choice.value }}">{% endfor %}
+  <p>Showing {{ choices|length }} of {{ total }}{% if active_filters %} · {{ active_filters|join:", " }}{% endif %} · <a id="{{ picker_id }}-clear" href="{{ clear_url }}">Clear</a></p>
+  {% include "shared/patterns/pick_hidden.html" %}
   <div class="card pick-list__choices">
     {% if choices %}
       {% include "shared/patterns/tick_list.html" with legend=choice_legend name="chosen" choices=choices single=single filter_url=filter_url picker_id=picker_id only %}
