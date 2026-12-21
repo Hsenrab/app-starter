@@ -111,9 +111,6 @@ def show_patterns(request):
         "HX-History-Restore-Request"
     ):
         picker["update_chosen"] = picker["picker_id"] == "folded-picker"
-        if request.headers.get("HX-Trigger-Name") == "chosen":
-            picker["selection_update"] = True
-            return render(request, "shared/patterns/pick_selection.html", picker)
         return render(request, "shared/patterns/pick_results.html", picker)
 
     examples = [

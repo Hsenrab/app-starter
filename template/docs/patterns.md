@@ -90,11 +90,10 @@ any previously selected hidden value.
 The form submits `q`, select and chip names, and repeated `chosen` values.
 The view filters its choices, builds the context, and returns
 `shared/patterns/pick_results.html` when `HX-Request` is `true` (but renders
-the full page for an `HX-History-Restore-Request`). When `HX-Trigger-Name`
-is `chosen`, instead set `selection_update=True` and return
-`shared/patterns/pick_selection.html`; this updates hidden choices and the
-Clear link without resetting focus or the list's scroll position. Otherwise
-render the full page. See `shared/ui/views.py` for a working example. Preserve selected
+the full page for an `HX-History-Restore-Request`). Selection changes also
+return the results so they cannot cancel an outstanding filter update. Requests
+are synchronized per picker; selection updates preserve focus and scroll.
+Otherwise render the full page. See `shared/ui/views.py` for a working example. Preserve selected
 values in the Clear URL. HTMX 2.0.8 is served locally and updates the URL;
 without JavaScript the Apply button submits the same form. Put a pick list
 inside native `details` to offer a folded "Chosen: … Change" summary. To

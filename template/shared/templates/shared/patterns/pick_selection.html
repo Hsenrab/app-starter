@@ -1,3 +1,0 @@
-{% include "shared/patterns/pick_hidden.html" %}
-<a id="{{ picker_id }}-clear" href="{{ clear_url }}" hx-swap-oob="true">Clear</a>
-{% if update_chosen %}<span id="{{ picker_id }}-chosen" hx-swap-oob="true">{{ chosen_labels|join:", "|default:"None" }}</span>{% endif %}

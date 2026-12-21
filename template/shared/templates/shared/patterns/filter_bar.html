@@ -1,7 +1,7 @@
 <div class="filter-bar">
   <label class="visually-hidden" for="{{ picker_id }}-search">Search choices</label>
   <input id="{{ picker_id }}-search" type="search" name="q" value="{{ filters.q }}" placeholder="Search choices"
-         hx-get="{{ filter_url }}" hx-trigger="input changed delay:300ms, search" hx-include="closest form" hx-target="#{{ picker_id }}-results" hx-push-url="true">
+         hx-get="{{ filter_url }}" hx-trigger="input changed, search" hx-include="closest form" hx-target="#{{ picker_id }}-results" hx-push-url="true">
   {% for select in selects %}
     <label class="visually-hidden" for="{{ picker_id }}-{{ select.name }}">{{ select.label }}</label>
     <select id="{{ picker_id }}-{{ select.name }}" name="{{ select.name }}" hx-get="{{ filter_url }}" hx-trigger="change" hx-include="closest form" hx-target="#{{ picker_id }}-results" hx-push-url="true">

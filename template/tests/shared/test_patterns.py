@@ -136,11 +136,11 @@ def test_pick_list_chips_and_history_restore(client):
     assert (
         b'<noscript><button type="submit">Apply</button></noscript>' in response.content
     )
-    assert b'hx-swap="outerHTML" hx-history="false"' in response.content
+    assert b'hx-sync="this:replace" hx-history="false"' in response.content
 
 
 @pytest.mark.django_db
-def test_pick_list_selection_updates_without_replacing_choices(client):
+def test_pick_list_selection_updates_results(client):
     client.post("/dev/people/", {"email": "owner@example.invalid"})
     response = client.get(
         "/dev/patterns/",
@@ -148,11 +148,11 @@ def test_pick_list_selection_updates_without_replacing_choices(client):
         HTTP_HX_REQUEST="true",
         HTTP_HX_TRIGGER_NAME="chosen",
     )
-    assert b'id="folded-picker-hidden" hx-swap-oob="true"' in response.content
+    assert b'id="folded-picker-hidden"' in response.content
     assert b'type="hidden" name="chosen" value="1"' in response.content
     assert b'id="folded-picker-clear"' in response.content
     assert b"Choice 01, Choice 02" in response.content
-    assert b"folded-picker-results" not in response.content
+    assert b'id="folded-picker-results"' in response.content
 
 
 def test_tick_list_and_tag_rendering():
