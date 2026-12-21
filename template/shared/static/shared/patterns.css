@@ -251,8 +251,9 @@ button.bar__segment:focus-visible::before { outline: 3px solid var(--text); outl
 .bar__label-pop {
   position: fixed;
   inset: auto var(--gutter) var(--gutter);
-  margin: 0;
+  margin: 0 auto;
   padding: var(--space-2) var(--space-3);
+  inline-size: calc(100% - 2 * var(--gutter));
   max-inline-size: min(18rem, 100vw - 2 * var(--gutter));
   border: var(--line) solid var(--border);
   border-inline-start: var(--card-edge) solid var(--bar-colour, var(--card-colour, var(--accent)));
