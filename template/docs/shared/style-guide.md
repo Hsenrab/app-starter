@@ -12,6 +12,7 @@ Record an app's own choices in [its design notes](../design.md).
 
 ## Pages
 
+- On a phone, use one side margin (`--gutter`, about 16 px) shared by the header and the page, and no box inside a box — every pixel of width matters at 390 px, and matching left edges make the page look finished.
 - Put the most-used control first and have one main action per screen — common work stays easy to find.
 - Keep filters in one compact bar, on one line on a laptop; follow them with “Showing N of M”, the filters in use and Clear — results and their scope stay obvious.
 - Fold lists longer than about 10 items, scroll them in a card, or offer “Show all (N)” — long lists do not dominate the page.
