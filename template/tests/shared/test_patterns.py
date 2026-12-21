@@ -39,8 +39,11 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
         '<section class="patterns-section patterns-progress-examples">'
     )[0]
     assert card_gallery.count('class="card"') == 12
-    assert content.count('type="checkbox"') == 10
-    assert content.count('type="radio"') == 2
+    form_choices = content.split("<h2>Form choices</h2>", 1)[1].split("</section>", 1)[
+        0
+    ]
+    assert form_choices.count('type="checkbox"') == 10
+    assert form_choices.count('type="radio"') == 2
     assert "<legend>Choose a time</legend>" in content
     assert content.count('class="choice-group"') == 3
     for legend, variant, name in (
@@ -83,6 +86,75 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
         "Folded card",
     ):
         assert heading in narrow
+
+
+@pytest.mark.django_db
+def test_pick_list_filters_and_preserves_choices(client):
+    client.post("/dev/people/", {"email": "owner@example.invalid"})
+    response = client.get(
+        "/dev/patterns/",
+        {"q": "Choice 02", "theme": "Creative", "chosen": ["1", "2"]},
+        HTTP_HX_REQUEST="true",
+    )
+    content = response.content.decode()
+    assert "<!doctype html>" not in content
+    assert "Showing 1 of 30" in content
+    assert "Choice 02" in content and "Creative" in content
+    assert 'type="hidden" name="chosen" value="1"' in content
+    assert 'name="chosen" value="2" checked' in content
+    response = client.get(
+        "/dev/patterns/",
+        {"q": "no match", "chosen": ["1", "2"]},
+        HTTP_HX_REQUEST="true",
+    )
+    assert b"Nothing matches: no match" in response.content
+    assert response.content.count(b'type="hidden" name="chosen"') == 2
+    response = client.get("/dev/patterns/", {"chosen": ["1", "2"]})
+    assert b"<!doctype html>" in response.content
+    assert b'name="chosen" value="1" checked' in response.content
+    assert b'name="chosen" value="2" checked' in response.content
+
+
+@pytest.mark.django_db
+def test_pick_list_chips_and_history_restore(client):
+    client.post("/dev/people/", {"email": "owner@example.invalid"})
+    response = client.get(
+        "/dev/patterns/",
+        {"favourite": "1", "available": "1", "new": "1", "picker": "folded-picker"},
+        HTTP_HX_REQUEST="true",
+    )
+    assert b'id="folded-picker-results"' in response.content
+    assert b"Showing 5 of 30" in response.content
+    assert b"Favourites, Available, New" in response.content
+    response = client.get(
+        "/dev/patterns/",
+        HTTP_HX_REQUEST="true",
+        HTTP_HX_HISTORY_RESTORE_REQUEST="true",
+    )
+    assert b"<!doctype html>" in response.content
+    assert (
+        b'<noscript><button type="submit">Apply</button></noscript>' in response.content
+    )
+
+
+def test_tick_list_and_tag_rendering():
+    content = render_to_string(
+        "shared/patterns/tick_list.html",
+        {
+            "legend": "Activities",
+            "hint": "Select all that apply",
+            "name": "activity",
+            "choices": [{"value": "a", "label": "Walk", "note": "Already completed"}],
+        },
+    )
+    assert "<legend>Activities</legend>" in content
+    assert "Select all that apply" in content and "Already completed" in content
+    assert " checked" not in content
+    tag = render_to_string(
+        "shared/patterns/tag.html", {"text": "Nature", "tag_colour": "#317153"}
+    )
+    assert 'style="--tag-colour: #317153"' in tag
+    assert ">Nature</span>" in tag
 
 
 @pytest.mark.parametrize(("development", "azure"), [(False, False), (True, True)])

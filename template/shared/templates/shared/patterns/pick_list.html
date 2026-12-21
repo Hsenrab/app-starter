@@ -1,0 +1,5 @@
+<form method="get" action="{{ filter_url }}" class="pick-list">
+  <input type="hidden" name="picker" value="{{ picker_id }}">
+  {% include "shared/patterns/filter_bar.html" %}
+  {% include "shared/patterns/pick_results.html" %}
+</form>

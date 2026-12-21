@@ -67,6 +67,38 @@ about six options, or options people need to compare.
 **Setting:** add `choice-options--list` to `choice-options` for one option per
 line; omit it for a wrapping row. The same markup works with radio buttons.
 
+## Tick list
+
+Include `shared/patterns/tick_list.html` with `legend`, optional `hint`,
+`name`, and `choices`. Each choice has `value`, `label`, optional `note` and
+`checked`. Pass `single=True` for radio buttons instead of checkboxes.
+
+## Filter bar and pick list
+
+`shared/patterns/pick_list.html` combines the filter bar and results. Supply
+`picker_id` (unique on the page), `filter_url`, `clear_url`, `filters.q`,
+`selects`, `chips`, `choices`, `hidden_choices`, `total`, `choice_legend`,
+and `active_filters`. Each select has `name`, `label`, and `options` with
+`value`, `label`, and `selected`. Chips have `name`, `label`, `checked`, and
+an optional `accessible_name`. Choices use the tick-list fields; pass
+`single=True` for one choice. `hidden_choices` contains selected choices not
+in the current results, so they are submitted with the next filter change.
+Validate submitted choices against the choices the person may access.
+
+The form submits `q`, select and chip names, and repeated `chosen` values.
+The view filters its choices, builds the context, and returns
+`shared/patterns/pick_results.html` when `HX-Request` is `true` (but renders
+the full page for an `HX-History-Restore-Request`). Otherwise it renders the
+full page. See `shared/ui/views.py` for a working example. Preserve selected
+values in the Clear URL. HTMX 2.0.8 is served locally and updates the URL;
+without JavaScript the Apply button submits the same form. Put a pick list
+inside native `details` to offer a folded "Chosen: … Change" summary.
+
+## Tag
+
+Include `shared/patterns/tag.html` with `text` and optional `tag_colour`.
+The tag uses `--tag-colour`, or the app accent if omitted. Keep text readable.
+
 ## Card grid
 
 **Use this when:** several related cards should fit the available space.

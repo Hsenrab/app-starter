@@ -58,6 +58,26 @@
   </fieldset>
   <button type="button">Apply</button>
 </section>
+<section class="patterns-section">
+  <h2>Tick list</h2>
+  {% include "shared/patterns/tick_list.html" with legend="Choose activities" hint="Select all that apply" name="tick-example" choices=tick_choices only %}
+</section>
+<section class="patterns-section">
+  <h2>Filter bar and pick list</h2>
+  <p>Filter the choices while keeping your selection.</p>
+  {% include "shared/patterns/pick_list.html" with picker_id="picker" %}
+  <h3>Folded pick list</h3>
+  <details>
+    <summary>Chosen: {{ chosen_labels|join:", "|default:"None" }} · <span class="change-link">Change</span></summary>
+    {% include "shared/patterns/pick_list.html" with picker_id="folded-picker" %}
+  </details>
+</section>
+<section class="patterns-section">
+  <h2>Tags</h2>
+  <p>{% include "shared/patterns/tag.html" with text="Accent" only %}
+    {% include "shared/patterns/tag.html" with text="Nature" tag_colour="#317153" only %}
+    {% include "shared/patterns/tag.html" with text="Creative" tag_colour="#73529a" only %}</p>
+</section>
 <h2>Cards</h2>
 <p>Cards arrange themselves to fit the space available.</p>
 <h2 id="card-grid">Card grid</h2>
