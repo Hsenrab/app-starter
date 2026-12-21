@@ -18,6 +18,21 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     client.post("/dev/people/", {"email": "owner@example.invalid"})
     assert b'href="/dev/patterns/"' in client.get("/").content
     content = client.get("/dev/patterns/").content.decode()
+    font_examples = content.split(
+        '<section class="patterns-section" id="heading-fonts">', 1
+    )[1].split('<section class="patterns-section">', 1)[0]
+    for key, name in (
+        ("device", "Device font"),
+        ("atkinson", "Atkinson Hyperlegible"),
+        ("lato", "Lato"),
+        ("nunito", "Nunito"),
+        ("source", "Source Sans 3"),
+    ):
+        assert f"font-example--{key}" in font_examples
+        assert f"<h3>{name}</h3>" in font_examples
+    assert font_examples.count('class="site-name"') == 5
+    assert font_examples.count("<h3>Page title</h3>") == 5
+    assert font_examples.count("<h3>Card title</h3>") == 5
     assert 'aria-describedby="id_email_error"' in content
     assert 'id="id_email_error"' in content
     assert content.count('class="cards"') == 4
@@ -173,6 +188,27 @@ def test_progress_styles_use_accent_and_content_sized_columns():
     assert "grid-template-columns: max-content minmax(0, var(--bar-max))" in styles
     assert not re.search(r"\b\d+ch\b", styles)
     assert "@property --accent" in tokens
+
+
+def test_heading_fonts_are_local_and_swap_with_device_fallback():
+    static = settings.BASE_DIR / "shared/static/shared"
+    fonts = (static / "fonts.css").read_text()
+    tokens = (static / "tokens.css").read_text()
+    base = (static / "base.css").read_text()
+    patterns = (static / "patterns.css").read_text()
+    assert "--font-heading: var(--font);" in tokens
+    assert "font-family: var(--font);" in base
+    assert "font-family: var(--font-heading);" in base
+    assert "font-family: var(--font-heading);" in patterns
+    assert fonts.count("font-display: swap;") == 16
+    assert "https:" not in fonts and "http:" not in fonts
+    for name in ("atkinson-hyperlegible", "lato", "nunito", "source-sans-3"):
+        assert (static / "fonts" / name / "OFL.txt").is_file()
+        for weight in (400, 700):
+            for subset in ("latin", "latin-ext"):
+                path = f"fonts/{name}/{subset}-{weight}.woff2"
+                assert path in fonts
+                assert (static / path).read_bytes().startswith(b"wOF2")
 
 
 @pytest.mark.parametrize(
