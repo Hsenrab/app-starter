@@ -66,6 +66,7 @@ def show_patterns(request):
                 ("lato", "Lato"),
                 ("nunito", "Nunito"),
                 ("source", "Source Sans 3"),
+            ],
             "example_form": form,
             "example_messages": [
                 Message(constants.SUCCESS, "Your changes were saved."),
