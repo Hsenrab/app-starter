@@ -21,6 +21,13 @@
     display: none !important;
   }
 
+  .bar__label-pop { display: none !important; }
+  button.bar__segment {
+    display: block !important;
+    block-size: 12px;
+    min-block-size: 0;
+  }
+
   .page {
     inline-size: 100%;
     min-inline-size: 0;

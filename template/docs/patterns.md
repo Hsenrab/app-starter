@@ -147,6 +147,25 @@ within that group. A single bar needs no wrapper. Counts and percentages use
 tabular numbers, with a thin space around the slash. Screen readers hear the
 count and, for segmented bars, which parts are done.
 
+For individual parts, pass `labels`, an ordered list of dictionaries with a
+`title` and optional `detail` (format dates as `03 Dec 26`):
+
+```python
+part_labels = [
+    {"title": "Drawing from life", "detail": "Done 03 Dec 26"},
+    {"title": "Printing", "detail": "Not done yet"},
+]
+```
+
+```django
+{% include "shared/patterns/bar.html" with flags=parts_done labels=part_labels label="Artist" only %}
+```
+
+Tap, click or press Enter or Space on a labelled segment to open its label;
+press it again, press Escape or choose elsewhere to close it. Missing labels
+leave their segments unchanged. Smooth and mini bars ignore labels; automatic
+bars hide them when there is too little space for segments. Labels do not print.
+
 ## Status label
 
 Include `shared/patterns/status.html` with `status="complete"`,
