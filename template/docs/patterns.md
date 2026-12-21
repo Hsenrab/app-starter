@@ -4,6 +4,20 @@ Follow the [shared style guide](shared/style-guide.md) for the look and page rul
 See `/dev/patterns/` in development for examples. Use the shared stylesheet;
 do not copy the CSS into an app.
 
+## Heading font
+
+The app's `app.css` sets `--font-heading`, just as it sets `--accent`. To
+change it in an existing app such as badges, edit `badges/static/app.css`:
+
+```css
+--font-heading: "Nunito", var(--font);
+```
+
+Choose `Atkinson Hyperlegible`, `Lato`, `Nunito`, or `Source Sans 3`. Remove
+the setting to use the device font. Compare them at `/dev/patterns/`; the
+fonts are included locally, and body text always uses the device font.
+Characters not included in the bundled Latin fonts fall back to the device.
+
 ## Site header and menu
 
 **Use this when:** every page needs navigation and the signed-in person.

@@ -34,6 +34,7 @@ body {
 }
 
 .site-name {
+  font-family: var(--font-heading);
   font-weight: 700;
   font-size: var(--text-lg);
 }
@@ -115,6 +116,12 @@ h2 {
 
 h3 {
   font-size: inherit;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
 }
 
 a {

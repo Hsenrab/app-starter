@@ -60,6 +60,12 @@ def show_patterns(request):
                     ],
                 },
             ],
+            "heading_fonts": [
+                ("device", "Device font"),
+                ("atkinson", "Atkinson Hyperlegible"),
+                ("lato", "Lato"),
+                ("nunito", "Nunito"),
+                ("source", "Source Sans 3"),
             "example_form": form,
             "example_messages": [
                 Message(constants.SUCCESS, "Your changes were saved."),

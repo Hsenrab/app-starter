@@ -152,6 +152,19 @@ for colour in '#767676' '#2c7a4b' '#6A4C9C'; do
 done
 echo "Accent colour contrast checked"
 
+for font in "Atkinson Hyperlegible" "Lato" "Nunito" "Source Sans 3"; do
+  copier copy --defaults "${answers[@]}" -d "heading_font=$font" \
+    "$tmp/template" "$tmp/font-app" >"$tmp/font.log" 2>&1
+  grep -Fq -- "--font-heading: \"$font\", var(--font);" "$tmp/font-app/badges/static/app.css"
+  rm -rf "$tmp/font-app"
+done
+if copier copy --defaults "${answers[@]}" -d "heading_font=Not a font" \
+  "$tmp/template" "$tmp/invalid-font" >"$tmp/invalid.log" 2>&1; then
+  echo "Invalid heading font was accepted" >&2
+  exit 1
+fi
+echo "Heading font choices checked"
+
 copier copy --defaults "${answers[@]}" "$tmp/template" "$tmp/app"
 find "$tmp/app" -type f -exec chmod a-x {} +
 files=(
@@ -222,6 +235,11 @@ for file in "${files[@]}"; do
 done
 grep -Fqx 'docs/patterns.md' "$tmp/app/shared/starter-owned.txt"
 grep -q 'accent_colour:.*#1f3c74' "$tmp/app/.copier-answers.yml"
+grep -q 'heading_font: device' "$tmp/app/.copier-answers.yml"
+if grep -q -- '--font-heading:' "$tmp/app/badges/static/app.css"; then
+  echo "Default heading font should use the shared device font" >&2
+  exit 1
+fi
 grep -Fq 'Always finish with the finish-a-task skill (`.github/skills/finish-a-task/SKILL.md`). The pull request description must use its task-note headings exactly, including "Review comments not fixed", even when that section is empty.' "$tmp/app/.github/instructions/shared.instructions.md"
 echo "Generated app files:"
 (cd "$tmp/app" && find . -type f | LC_ALL=C sort)
