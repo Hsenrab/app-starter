@@ -136,7 +136,9 @@ def test_pick_list_chips_and_history_restore(client):
     assert (
         b'<noscript><button type="submit">Apply</button></noscript>' in response.content
     )
-    assert b'hx-sync="this:replace" hx-history="false"' in response.content
+    assert (
+        b'hx-sync="this:replace" hx-disabled-elt="find .tick-list"' in response.content
+    )
 
 
 @pytest.mark.django_db

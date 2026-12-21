@@ -1,7 +1,7 @@
 <form method="get" action="{{ filter_url }}" class="pick-list"
       hx-get="{{ filter_url }}" hx-target="#{{ picker_id }}-results" hx-swap="outerHTML"
       hx-trigger="submit, change[target.tagName=='SELECT'||target.closest('.filter-chip')], input[target.type=='search'] changed delay:300ms, search[target.type=='search']"
-      hx-replace-url="true" hx-sync="this:replace" hx-history="false">
+      hx-replace-url="true" hx-sync="this:replace" hx-disabled-elt="find .tick-list" hx-history="false">
   <input type="hidden" name="picker" value="{{ picker_id }}">
   <button type="submit" hidden>Apply</button>
   {% include "shared/patterns/filter_bar.html" %}

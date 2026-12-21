@@ -92,7 +92,9 @@ The view filters its choices, builds the context, and returns
 `shared/patterns/pick_results.html` when `HX-Request` is `true` (but renders
 the full page for an `HX-History-Restore-Request`). Selection changes do not
 send requests; the next filter request submits the current choices. Requests
-are synchronized per picker. Otherwise render the full page. When `clear=1`,
+are synchronized per picker, and choices are disabled while a request is in
+flight so its response cannot overwrite a newer selection. Otherwise render
+the full page. When `clear=1`,
 reset the filters but keep the submitted choices; for HTMX, set `clear_oob`
 to replace the filter bar and return `HX-Replace-Url` with the cleared URL.
 See `shared/ui/views.py` for a working example. HTMX 2.0.8 is served locally and replaces the URL;

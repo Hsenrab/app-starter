@@ -64,7 +64,13 @@ document.addEventListener("DOMContentLoaded", () => {{
     search.dispatchEvent(new Event("input", {{bubbles: true}}));
   }}
   const theme = document.querySelector('[name=theme]');
+  document.querySelector("#picker-choice-1").click();
   setTimeout(() => filter("Choice 02"), 100);
+  setTimeout(() => {{
+    if (!document.querySelector("#picker-results fieldset").disabled) {{
+      document.querySelector("#result").textContent = "choices not protected";
+    }}
+  }}, 450);
   setTimeout(() => {{
     theme.value = "Creative";
     theme.dispatchEvent(new Event("change", {{bubbles: true}}));
@@ -72,7 +78,9 @@ document.addEventListener("DOMContentLoaded", () => {{
   setTimeout(() => {{
     const results = document.querySelector("#picker-results");
     const url = new URL(location.href);
-    if (!results.textContent.includes("Showing 1 of 30") ||
+    if (document.querySelector("#result").textContent !== "pending" ||
+        !results.querySelector('input[type=hidden][value="1"]') ||
+        !results.textContent.includes("Showing 1 of 30") ||
         !results.textContent.includes("Creative") || url.searchParams.get("q") !== "Choice 02" ||
         url.searchParams.get("theme") !== "Creative") {{
       document.querySelector("#result").textContent = "stale filter";
