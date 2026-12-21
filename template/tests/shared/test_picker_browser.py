@@ -55,6 +55,9 @@ def test_picker_ignores_out_of_order_responses(tmp_path):
 <script src="/htmx.js"></script></head>
 <body>{form}<output id="result">pending</output><img src="/wait">
 <script>
+window.addEventListener("error", event => {{
+  document.querySelector("#result").textContent = event.message;
+}});
 document.addEventListener("DOMContentLoaded", () => {{
   const search = document.querySelector('[name=q]');
   let requests = 0;
@@ -118,12 +121,38 @@ document.addEventListener("DOMContentLoaded", () => {{
           }}
           document.querySelector("#picker-clear").click();
           setTimeout(() => {{
-            document.querySelector("#result").textContent =
-              document.querySelector("#picker-choice-2").checked &&
-              document.querySelector("#picker-search").value === "" &&
-              document.querySelector("#picker-theme").value === "" &&
-              document.querySelector("#picker-results").textContent.includes("Showing 30 of 30")
-                ? "passed" : "clear failed";
+            const results = document.querySelector("#picker-results");
+            if (!document.querySelector("#picker-choice-2").checked ||
+                document.querySelector("#picker-search").value !== "" ||
+                document.querySelector("#picker-theme").value !== "" ||
+                !results.textContent.includes("Showing 30 of 30")) {{
+              document.querySelector("#result").textContent = "clear failed";
+              return;
+            }}
+            const favourite = document.querySelector('[name=favourite]');
+            const beforeChip = requests;
+            favourite.click();
+            setTimeout(() => {{
+              if (requests !== beforeChip + 1 || !favourite.checked ||
+                  !document.querySelector("#picker-results").textContent.includes("Showing 15 of 30")) {{
+                document.querySelector("#result").textContent = "chip did not update results";
+                return;
+              }}
+              const searchAfterClear = document.querySelector("#picker-search");
+              searchAfterClear.value = "Choice 04";
+              const beforeEnter = requests;
+              searchAfterClear.form.requestSubmit(
+                searchAfterClear.form.querySelector('button[type=submit]')
+              );
+              setTimeout(() => {{
+                const results = document.querySelector("#picker-results");
+                const applied = requests === beforeEnter + 1 && favourite.checked &&
+                  results.textContent.includes("Showing 1 of 30") &&
+                  results.textContent.includes("Favourites");
+                document.querySelector("#result").textContent =
+                  applied ? "passed" : "Enter cleared filters";
+              }}, 250);
+            }}, 250);
           }}, 250);
         }}, 250);
       }}, 600);
@@ -161,7 +190,10 @@ document.addEventListener("DOMContentLoaded", () => {{
             timeout=20,
             check=True,
         )
-        assert '<output id="result">passed</output>' in result.stdout, result.stdout
+        status = result.stdout.split('<output id="result">', 1)[-1].split(
+            "</output>", 1
+        )[0]
+        assert status == "passed", status
     finally:
         server.shutdown()
         server.server_close()
