@@ -98,12 +98,21 @@ main:has(.card) {
   white-space: nowrap;
 }
 
+.bar__count, .bar__percent {
+  font-variant-numeric: tabular-nums;
+}
+
+.bar__count { flex: 0 0 16ch; }
+.bar__percent { flex: 0 0 5ch; text-align: end; }
+.bar__extra { flex: 0 0 3ch; min-inline-size: 0; text-align: end; }
+
 .bar__visual {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  flex: 1;
+  flex: 1 1 calc(var(--bar-max) + 3ch + var(--space-1));
   min-inline-size: 0;
+  max-inline-size: calc(var(--bar-max) + 3ch + var(--space-1));
 }
 
 .bar__segments {
@@ -111,22 +120,23 @@ main:has(.card) {
   gap: var(--space-1);
   flex: 1;
   min-inline-size: 0;
+  max-inline-size: var(--bar-max);
 }
 
 .bar__segment, .bar__smooth {
   block-size: 12px;
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--card-colour, var(--accent)) 18%, var(--surface));
+  background: color-mix(in srgb, var(--bar-colour, var(--card-colour, var(--accent))) 25%, var(--surface));
 }
 
 .bar__segment { flex: 1; }
-.bar__segment--done { background: var(--card-colour, var(--accent)); }
-.bar__smooth { flex: 1; min-inline-size: 0; inline-size: 100%; border: 0; overflow: hidden; -webkit-appearance: none; appearance: none; }
+.bar__segment--done { background: var(--bar-colour, var(--card-colour, var(--accent))); }
+.bar__smooth { flex: 1; min-inline-size: 0; inline-size: 0; max-inline-size: var(--bar-max); border: 0; overflow: hidden; -webkit-appearance: none; appearance: none; }
 .bar__smooth::-webkit-progress-bar { background: transparent; }
-.bar__smooth::-webkit-progress-value { background: var(--card-colour, var(--accent)); border-radius: var(--radius); }
-.bar__smooth::-moz-progress-bar { background: var(--card-colour, var(--accent)); border-radius: var(--radius); }
+.bar__smooth::-webkit-progress-value { background: var(--bar-colour, var(--card-colour, var(--accent))); border-radius: var(--radius); }
+.bar__smooth::-moz-progress-bar { background: var(--bar-colour, var(--card-colour, var(--accent))); border-radius: var(--radius); }
 .bar--compact .bar__percent, .bar--mini .bar__percent,
-.bar--mini .bar__visual, .bar--mini .bar__count-space { display: none; }
+.bar--mini .bar__visual { display: none; }
 
 .status { font-weight: 700; }
 .status--complete { color: var(--ok); }

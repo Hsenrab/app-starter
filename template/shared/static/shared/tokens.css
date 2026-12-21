@@ -20,6 +20,7 @@
   --card-padding-narrow: var(--space-3);
   --card-gap: var(--space-5);
   --card-gap-narrow: var(--space-3);
+  --bar-max: 18rem;
 }
 
 /* Progress-bar container breakpoints: compact below 360px, mini below 210px. */

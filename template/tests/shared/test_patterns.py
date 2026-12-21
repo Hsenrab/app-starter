@@ -14,6 +14,14 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     content = client.get("/dev/patterns/").content.decode()
     assert content.count('class="cards"') == 4
     assert content.count('class="cards-container"') == 4
+    assert re.findall(r'style="--bar-colour: ([^"]+)"', content) == [
+        "#a74236",
+        "#317153",
+        "#73529a",
+    ]
+    assert "5 / 4" in content
+    assert "15 / 20" in content
+    assert "445 / 240 min" in content
     card_gallery = content.split(
         '<section class="patterns-section patterns-progress-examples">'
     )[0]
@@ -102,7 +110,16 @@ def test_progress_bar_size_and_optional_percent(size):
     )
     assert f'bar--{size}"' in content
     assert "Skills" in content
+    assert "5 / 7" in content
     assert "bar__percent" not in content
+
+
+def test_progress_bar_custom_colour_is_local_to_bar():
+    content = render_to_string(
+        "shared/patterns/bar.html",
+        {"done": 5, "needed": 7, "bar_colour": "#317153"},
+    )
+    assert 'style="--bar-colour: #317153"' in content
 
 
 @pytest.mark.parametrize(

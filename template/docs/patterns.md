@@ -74,8 +74,10 @@ Full shows the count, bar and percentage, compact omits the percentage, and
 mini shows only the count. Pass `show_percent=False` to hide the percentage.
 Counts must be non-negative integers. More than 12 parts and all bars with a
 `unit` use a smooth bar. The fill uses the enclosing `--card-colour`, or the
-accent if there is none. Screen readers hear the count and, for segmented bars,
-which parts are done.
+accent if there is none; pass `bar_colour` to set `--bar-colour` on one bar.
+Bars stop growing at `--bar-max` (default `18rem`), and counts and percentages
+use aligned, tabular-number columns with a thin space around the slash. Screen
+readers hear the count and, for segmented bars, which parts are done.
 
 ## Status label
 

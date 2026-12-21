@@ -33,6 +33,12 @@
       {% include "shared/patterns/bar.html" with done=example.done needed=example.needed flags=example.flags unit=example.unit label=example.label only %}
     {% endfor %}
   </article>
+  <article class="card">
+    <h3>Aligned counts and per-bar colours</h3>
+    {% include "shared/patterns/bar.html" with done=5 needed=4 label="Items" bar_colour="#a74236" only %}
+    {% include "shared/patterns/bar.html" with done=15 needed=20 label="Tasks" bar_colour="#317153" only %}
+    {% include "shared/patterns/bar.html" with done=445 needed=240 unit="min" label="Minutes" bar_colour="#73529a" only %}
+  </article>
   <h2>Status labels</h2>
   <p>{% include "shared/patterns/status.html" with status="complete" only %} ·
     {% include "shared/patterns/status.html" with status="in_progress" only %} ·

@@ -2,15 +2,15 @@
 {% progress_data done needed flags unit size show_percent as bar %}
 <div class="bar-container">
   {% if label %}<div class="bar__label">{{ label }}</div>{% endif %}
-  <div class="bar bar--{{ bar.size }}" role="img" aria-label="{{ bar.description }}">
-    <span class="bar__count" aria-hidden="true">{{ bar.done }}<span class="bar__count-space"> </span>/<span class="bar__count-space"> </span>{{ bar.needed }}{% if bar.unit %} {{ bar.unit }}{% endif %}</span>
+  <div class="bar bar--{{ bar.size }}" role="img" aria-label="{{ bar.description }}"{% if bar_colour %} style="--bar-colour: {{ bar_colour }}"{% endif %}>
+    <span class="bar__count" aria-hidden="true">{{ bar.done }} / {{ bar.needed }}{% if bar.unit %} {{ bar.unit }}{% endif %}</span>
     <span class="bar__visual" aria-hidden="true">
       {% if bar.smooth %}
         <progress class="bar__smooth" value="{{ bar.value }}" max="{{ bar.max }}"></progress>
       {% else %}
         <span class="bar__segments">{% for done in bar.flags %}<span class="bar__segment{% if done %} bar__segment--done{% endif %}"></span>{% endfor %}</span>
       {% endif %}
-      {% if bar.extra %}<span class="bar__extra">+{% if not bar.unit %}{{ bar.extra }}{% endif %}</span>{% endif %}
+      <span class="bar__extra">{% if bar.extra %}+{% if not bar.unit %}{{ bar.extra }}{% endif %}{% endif %}</span>
     </span>
     {% if bar.show_percent %}<span class="bar__percent" aria-hidden="true">{{ bar.percent }}%</span>{% endif %}
   </div>
