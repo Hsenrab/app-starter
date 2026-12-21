@@ -13,6 +13,7 @@
   --focus-width: 3px;
   --leading: 1.5;
   --content-width: 1040px;
+  --gutter: var(--space-5);
   --card-min: 250px;
   --card-edge: 4px;
   --card-tint: 18%;

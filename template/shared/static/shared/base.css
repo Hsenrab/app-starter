@@ -22,7 +22,7 @@ body {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--gutter);
   border-block-end: var(--card-edge) solid var(--accent);
   background: var(--bg);
   overflow-wrap: anywhere;
@@ -68,7 +68,7 @@ body {
   .site-nav--wide { display: none; }
   .site-nav--narrow { display: block; grid-column: 1 / -1; grid-row: 3; }
   .site-header .site-person { grid-column: 1 / -1; margin: 0; }
-  .site-menu summary { position: absolute; inset-block-start: var(--space-3); inset-inline-end: var(--space-5); }
+  .site-menu summary { position: absolute; inset-block-start: var(--space-3); inset-inline-end: var(--gutter); }
   .site-menu a { display: flex; }
 }
 
@@ -81,6 +81,19 @@ main {
   border-radius: var(--radius);
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  :root { --gutter: var(--space-4); }
+
+  main {
+    inline-size: 100%;
+    margin: 0;
+    padding: var(--space-5) var(--gutter);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
 }
 
 h1,

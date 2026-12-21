@@ -133,8 +133,13 @@ main:has(.card) {
 }
 
 @media (max-width: 600px) {
-  main:has(.card) {
-    inline-size: calc(100% - var(--space-4));
-    padding: var(--space-2) 0;
+  .message-box, .error-summary, .empty-state {
+    padding: var(--space-3);
+  }
+}
+
+@media (max-width: 767px) {
+  .patterns-narrow-example {
+    display: none;
   }
 }
