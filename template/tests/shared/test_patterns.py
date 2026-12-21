@@ -18,6 +18,21 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     client.post("/dev/people/", {"email": "owner@example.invalid"})
     assert b'href="/dev/patterns/"' in client.get("/").content
     content = client.get("/dev/patterns/").content.decode()
+    font_examples = content.split(
+        '<section class="patterns-section" id="heading-fonts">', 1
+    )[1].split('<section class="patterns-section">', 1)[0]
+    for key, name in (
+        ("device", "Device font"),
+        ("atkinson", "Atkinson Hyperlegible"),
+        ("lato", "Lato"),
+        ("nunito", "Nunito"),
+        ("source", "Source Sans 3"),
+    ):
+        assert f"font-example--{key}" in font_examples
+        assert f"<h3>{name}</h3>" in font_examples
+    assert font_examples.count('class="site-name"') == 5
+    assert font_examples.count("<h3>Page title</h3>") == 5
+    assert font_examples.count("<h3>Card title</h3>") == 5
     assert 'aria-describedby="id_email_error"' in content
     assert 'id="id_email_error"' in content
     assert content.count('class="cards"') == 4
@@ -30,6 +45,9 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert "5 / 4" in content
     assert "15 / 20" in content
     assert "445 / 240 min" in content
+    assert "<h3>Segment labels</h3>" in content
+    assert 'aria-label="Artist: 2 of 3 done"' in content
+    assert "<script" not in content.lower()
     assert content.count('class="bars"') == 4
     examples = content.split("<h3>Examples</h3>", 1)[1].split("</article>", 1)[0]
     assert 'class="bars"' in examples
@@ -289,6 +307,66 @@ def test_progress_bar_renders_independently():
     assert 'class="bar__smooth bar__smooth--fallback"' in content
 
 
+def test_progress_segment_labels_have_unique_targets_and_accessible_names():
+    context = {
+        "flags": [True, False, True],
+        "label": "Artist",
+        "labels": [
+            {"title": "Drawing from life", "detail": "Done 03 Dec 26"},
+            {"title": "Printing"},
+        ],
+    }
+    first = render_to_string("shared/patterns/bar.html", context)
+    second = render_to_string("shared/patterns/bar.html", context)
+    for content in (first, second):
+        assert 'role="group" aria-label="Artist: 2 of 3 done"' in content
+        assert 'aria-label="Part 1, done: Drawing from life, Done 03 Dec 26"' in content
+        assert 'aria-label="Part 2, not done: Printing"' in content
+        targets = re.findall(r'popovertarget="([^"]+)"', content)
+        ids = re.findall(r'class="bar__label-pop" id="([^"]+)" popover', content)
+        assert len(targets) == 2
+        assert targets == ids
+        assert len(set(ids)) == 2
+        assert '<span class="bar__segment bar__segment--done"></span>' in content
+        assert "<script" not in content.lower()
+    assert set(re.findall(r'popovertarget="([^"]+)"', first)).isdisjoint(
+        re.findall(r'popovertarget="([^"]+)"', second)
+    )
+
+
+def test_compact_bar_escapes_labels_and_skips_empty_entries():
+    content = render_to_string(
+        "shared/patterns/bar.html",
+        {
+            "done": 1,
+            "needed": 3,
+            "size": "compact",
+            "labels": [None, {"title": "<Printing>"}, {"title": ""}],
+        },
+    )
+    assert 'role="group" aria-label="1 of 3 done"' in content
+    assert 'aria-label="Part 2, not done: &lt;Printing&gt;"' in content
+    assert content.count("popovertarget=") == 1
+    assert content.count('<span class="bar__segment') == 2
+    assert "<Printing>" not in content
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        {"done": 1, "needed": 3},
+        {"done": 1, "needed": 3, "size": "mini", "labels": [{"title": "One"}]},
+        {"done": 1, "needed": 13, "labels": [{"title": "One"}]},
+        {"done": 1, "needed": 3, "unit": "min", "labels": [{"title": "One"}]},
+    ],
+)
+def test_progress_bar_without_segment_labels_stays_an_image(context):
+    content = render_to_string("shared/patterns/bar.html", context)
+    assert 'role="img"' in content
+    assert "popovertarget" not in content
+    assert "bar__label-pop" not in content
+
+
 def test_progress_styles_use_accent_and_content_sized_columns():
     styles = (settings.BASE_DIR / "shared/static/shared/patterns.css").read_text()
     tokens = (settings.BASE_DIR / "shared/static/shared/tokens.css").read_text()
@@ -296,6 +374,27 @@ def test_progress_styles_use_accent_and_content_sized_columns():
     assert "grid-template-columns: max-content minmax(0, var(--bar-max))" in styles
     assert not re.search(r"\b\d+ch\b", styles)
     assert "@property --accent" in tokens
+
+
+def test_heading_fonts_are_local_and_swap_with_device_fallback():
+    static = settings.BASE_DIR / "shared/static/shared"
+    fonts = (static / "fonts.css").read_text()
+    tokens = (static / "tokens.css").read_text()
+    base = (static / "base.css").read_text()
+    patterns = (static / "patterns.css").read_text()
+    assert "--font-heading: var(--font);" in tokens
+    assert "font-family: var(--font);" in base
+    assert "font-family: var(--font-heading);" in base
+    assert "font-family: var(--font-heading);" in patterns
+    assert fonts.count("font-display: swap;") == 16
+    assert "https:" not in fonts and "http:" not in fonts
+    for name in ("atkinson-hyperlegible", "lato", "nunito", "source-sans-3"):
+        assert (static / "fonts" / name / "OFL.txt").is_file()
+        for weight in (400, 700):
+            for subset in ("latin", "latin-ext"):
+                path = f"fonts/{name}/{subset}-{weight}.woff2"
+                assert path in fonts
+                assert (static / path).read_bytes().startswith(b"wOF2")
 
 
 @pytest.mark.parametrize(

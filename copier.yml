@@ -78,3 +78,14 @@ accent_colour:
     {% endfor %}
     {% if 1.05 / (luminance.value + 0.05) < 4.5 %}Choose a colour with at least 4.5:1 contrast against white.{% endif %}
     {% endif %}
+
+heading_font:
+  type: str
+  help: Font for headings, card titles and the app name
+  choices:
+    Device font: device
+    Atkinson Hyperlegible: Atkinson Hyperlegible
+    Lato: Lato
+    Nunito: Nunito
+    Source Sans 3: Source Sans 3
+  default: device

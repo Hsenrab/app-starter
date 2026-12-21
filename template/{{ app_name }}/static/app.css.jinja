@@ -1,3 +1,6 @@
 :root {
   --accent: {{ accent_colour }};
+{% if heading_font != "device" %}
+  --font-heading: "{{ heading_font }}", var(--font);
+{% endif %}
 }

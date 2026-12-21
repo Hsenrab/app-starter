@@ -153,6 +153,34 @@ def show_patterns(request):
         {
             **picker,
             "progress_examples": examples,
+            "segment_examples": [
+                {
+                    "label": "Artist",
+                    "flags": [True, False, True],
+                    "labels": [
+                        {"title": "Drawing from life", "detail": "Done 03 Dec 26"},
+                        {"title": "Printing", "detail": "Not done yet"},
+                        {"title": "Painting", "detail": "Done 08 Dec 26"},
+                    ],
+                },
+                {
+                    "label": "Safety",
+                    "flags": [True, True, False, False],
+                    "labels": [
+                        {"title": "Fire safety", "detail": "Done 03 Dec 26"},
+                        {"title": "First aid", "detail": "Done 08 Dec 26"},
+                        {"title": "Road safety", "detail": "Not done yet"},
+                        {"title": "Water safety", "detail": "Not done yet"},
+                    ],
+                },
+            ],
+            "heading_fonts": [
+                ("device", "Device font"),
+                ("atkinson", "Atkinson Hyperlegible"),
+                ("lato", "Lato"),
+                ("nunito", "Nunito"),
+                ("source", "Source Sans 3"),
+            ],
             "example_form": form,
             "example_messages": [
                 Message(constants.SUCCESS, "Your changes were saved."),

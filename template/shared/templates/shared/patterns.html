@@ -3,6 +3,23 @@
 {% block title %}Shared patterns | {{ app_title }}{% endblock %}
 {% block content %}
 {% include "shared/patterns/page_header.html" with title="Shared patterns" back_url="/" action_url="#card-grid" action_text="See cards" only %}
+<section class="patterns-section" id="heading-fonts">
+  <h2>Heading fonts</h2>
+  <p>Compare the same app name, page title and card in each font. Body text stays the device font.</p>
+  <div class="font-examples">
+    {% for key, name in heading_fonts %}
+    <section class="font-example font-example--{{ key }}">
+      <h3>{{ name }}</h3>
+      <div class="site-header"><span class="site-name">My app</span></div>
+      <h3>Page title</h3>
+      <article class="card">
+        <header class="card__heading"><h3>Card title</h3></header>
+        <p>Some helpful information goes here.</p>
+      </article>
+    </section>
+    {% endfor %}
+  </div>
+</section>
 <section class="patterns-section">
   <h2>Message box</h2>
   <p>Use one box for the result of an action.</p>
@@ -111,6 +128,13 @@
       {% include "shared/patterns/bar.html" with done=example.done needed=example.needed flags=example.flags unit=example.unit label=example.label only %}
     {% endfor %}
     </div>
+  </article>
+  <article class="card patterns-progress-wide">
+    <h3>Segment labels</h3>
+    <p>Choose a segment to see what it represents.</p>
+    {% for example in segment_examples %}
+      {% include "shared/patterns/bar.html" with flags=example.flags label=example.label labels=example.labels only %}
+    {% endfor %}
   </article>
   <article class="card">
     <h3>Aligned counts and per-bar colours</h3>
