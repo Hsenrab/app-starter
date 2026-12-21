@@ -76,7 +76,7 @@ Include `shared/patterns/tick_list.html` with `legend`, optional `hint`,
 ## Filter bar and pick list
 
 `shared/patterns/pick_list.html` combines the filter bar and results. Supply
-`picker_id` (unique on the page), `filter_url`, `clear_url`, `filters.q`,
+`picker_id` (unique on the page), `filter_url`, `filters.q`,
 `selects`, `chips`, `choices`, `hidden_choices`, `total`, `choice_legend`,
 and `active_filters`. Each select has `name`, `label`, and `options` with
 `value`, `label`, and `selected`. Chips have `name`, `label`, `checked`, and
@@ -90,14 +90,15 @@ any previously selected hidden value.
 The form submits `q`, select and chip names, and repeated `chosen` values.
 The view filters its choices, builds the context, and returns
 `shared/patterns/pick_results.html` when `HX-Request` is `true` (but renders
-the full page for an `HX-History-Restore-Request`). Selection changes also
-return the results so they cannot cancel an outstanding filter update. Requests
-are synchronized per picker; selection updates preserve focus and scroll.
-Otherwise render the full page. See `shared/ui/views.py` for a working example. Preserve selected
-values in the Clear URL. HTMX 2.0.8 is served locally and updates the URL;
+the full page for an `HX-History-Restore-Request`). Selection changes do not
+send requests; the next filter request submits the current choices. Requests
+are synchronized per picker. Otherwise render the full page. When `clear=1`,
+reset the filters but keep the submitted choices; for HTMX, set `clear_oob`
+to replace the filter bar and return `HX-Replace-Url` with the cleared URL.
+See `shared/ui/views.py` for a working example. HTMX 2.0.8 is served locally and replaces the URL;
 without JavaScript the Apply button submits the same form. Put a pick list
 inside native `details` to offer a folded "Chosen: … Change" summary. To
-update that summary after a choice changes, set `update_chosen=True` and
+update that summary after a filter request, set `update_chosen=True` and
 provide a span with the ID
 `{{ picker_id }}-chosen` and `hx-swap-oob="true"` in the HTMX response, as
 the gallery does. History snapshots are disabled for the picker so Back

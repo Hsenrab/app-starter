@@ -20,7 +20,11 @@ def patterns(request):
 
 
 def pick_list_context(request):
-    filters = {name: request.GET.get(name, "") for name in ("q", "theme", "kind")}
+    clear_filters = request.GET.get("clear") == "1"
+    filters = {
+        name: "" if clear_filters else request.GET.get(name, "")
+        for name in ("q", "theme", "kind")
+    }
     chosen = set(request.GET.getlist("chosen"))
     all_choices = [
         {
@@ -36,7 +40,11 @@ def pick_list_context(request):
         for number in range(1, 31)
     ]
     chips = [
-        {"name": name, "label": label, "checked": request.GET.get(name) == "1"}
+        {
+            "name": name,
+            "label": label,
+            "checked": not clear_filters and request.GET.get(name) == "1",
+        }
         for name, label in (
             ("favourite", "Favourites"),
             ("available", "Available"),
@@ -73,15 +81,11 @@ def pick_list_context(request):
     picker_id = (
         "folded-picker" if request.GET.get("picker") == "folded-picker" else "picker"
     )
-    clear_params = request.GET.copy()
-    for name in ("q", "theme", "kind", "favourite", "available", "new"):
-        clear_params.pop(name, None)
-    clear_query = clear_params.urlencode()
     url = reverse("patterns")
     return {
         "picker_id": picker_id,
         "filter_url": url,
-        "clear_url": f"{url}?{clear_query}" if clear_query else url,
+        "clear_filters": clear_filters,
         "filters": filters,
         "selects": selects,
         "chips": chips,
@@ -111,7 +115,22 @@ def show_patterns(request):
         "HX-History-Restore-Request"
     ):
         picker["update_chosen"] = picker["picker_id"] == "folded-picker"
-        return render(request, "shared/patterns/pick_results.html", picker)
+        picker["clear_oob"] = picker["clear_filters"]
+        response = render(request, "shared/patterns/pick_results.html", picker)
+        if picker["clear_filters"]:
+            params = request.GET.copy()
+            for name in (
+                "clear",
+                "q",
+                "theme",
+                "kind",
+                "favourite",
+                "available",
+                "new",
+            ):
+                params.pop(name, None)
+            response["HX-Replace-Url"] = f"{picker['filter_url']}?{params.urlencode()}"
+        return response
 
     examples = [
         {"label": "Not started", "done": 0, "needed": 7},

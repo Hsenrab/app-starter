@@ -3,7 +3,7 @@
   {% if hint %}<p class="tick-list__hint">{{ hint }}</p>{% endif %}
   {% for choice in choices %}
     <label class="tick-list__row">
-      <input type="{% if single %}radio{% else %}checkbox{% endif %}" name="{{ name }}" value="{{ choice.value }}"{% if choice.checked %} checked{% endif %}{% if filter_url %} hx-get="{{ filter_url }}" hx-trigger="change" hx-include="closest form" hx-target="#{{ picker_id }}-results" hx-push-url="true"{% endif %}>
+      <input{% if picker_id %} id="{{ picker_id }}-choice-{{ choice.value }}"{% endif %} type="{% if single %}radio{% else %}checkbox{% endif %}" name="{{ name }}" value="{{ choice.value }}"{% if choice.checked %} checked{% endif %}>
       <span>{{ choice.label }}{% if choice.note %}<small>{{ choice.note }}</small>{% endif %}</span>
     </label>
   {% endfor %}

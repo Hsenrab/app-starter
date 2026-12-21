@@ -140,19 +140,49 @@ def test_pick_list_chips_and_history_restore(client):
 
 
 @pytest.mark.django_db
-def test_pick_list_selection_updates_results(client):
+def test_pick_list_form_and_clear(client):
     client.post("/dev/people/", {"email": "owner@example.invalid"})
+    content = client.get("/dev/patterns/").content.decode()
+    assert re.findall(r'<script[^>]+src="([^"]+)"', content) == [
+        "/static/shared/htmx-2.0.8.min.js"
+    ]
+    assert sorted(
+        p.name for p in (settings.BASE_DIR / "shared/static/shared").glob("*.js")
+    ) == ["htmx-2.0.8.min.js"]
+    forms = re.findall(r'<form[^>]*class="pick-list".*?</form>', content, re.DOTALL)
+    assert len(forms) == 2
+    for picker, form in zip(("picker", "folded-picker"), forms, strict=True):
+        assert 'hx-get="/dev/patterns/"' in form
+        assert f'hx-target="#{picker}-results"' in form
+        assert "delay:300ms" in form and "submit," in form
+        assert 'hx-replace-url="true"' in form and "hx-push-url" not in form
+        inputs = re.findall(r'<input[^>]*name="chosen"[^>]*>', form)
+        assert len(inputs) == 30
+        assert all("hx-get" not in item and "hx-trigger" not in item for item in inputs)
+        assert re.findall(r'id="([^"]+)"', "".join(inputs)) == [
+            f"{picker}-choice-{number}" for number in range(1, 31)
+        ]
     response = client.get(
         "/dev/patterns/",
-        {"theme": "Creative", "chosen": ["1", "2"], "picker": "folded-picker"},
+        {"q": "02", "theme": "Creative", "chosen": ["1", "2"], "clear": "1"},
         HTTP_HX_REQUEST="true",
-        HTTP_HX_TRIGGER_NAME="chosen",
     )
-    assert b'id="folded-picker-hidden"' in response.content
-    assert b'type="hidden" name="chosen" value="1"' in response.content
-    assert b'id="folded-picker-clear"' in response.content
-    assert b"Choice 01, Choice 02" in response.content
-    assert b'id="folded-picker-results"' in response.content
+    assert b"<!doctype html>" not in response.content
+    assert b"Showing 30 of 30" in response.content
+    assert b'name="chosen" value="1" checked' in response.content
+    assert b'name="chosen" value="2" checked' in response.content
+    assert (
+        b'id="picker-filters" class="filter-bar" hx-swap-oob="true"' in response.content
+    )
+    assert response["HX-Replace-Url"] == "/dev/patterns/?chosen=1&chosen=2"
+    response = client.get(
+        "/dev/patterns/",
+        {"q": "02", "theme": "Creative", "chosen": ["2"], "clear": "1"},
+    )
+    assert b"Showing 30 of 30" in response.content
+    assert b'name="chosen" value="2" checked' in response.content
+    assert b'name="chosen" value="1" checked' not in response.content
+    assert b'hx-swap-oob="true"' not in response.content
 
 
 def test_tick_list_and_tag_rendering():
