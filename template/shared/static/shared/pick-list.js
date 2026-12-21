@@ -1,6 +1,6 @@
 document.addEventListener("htmx:beforeSwap", (event) => {
-  const input = event.detail.requestConfig.elt;
-  if (input.name !== "chosen" || !input.closest(".pick-list")) return;
+  const input = event.detail.requestConfig?.elt;
+  if (input?.name !== "chosen" || !input.closest(".pick-list")) return;
   const results = event.detail.target;
   results.pickListSelection = {
     value: input.value,
@@ -10,7 +10,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 });
 
 document.addEventListener("htmx:afterSwap", (event) => {
-  const previous = event.detail.requestConfig.target.pickListSelection;
+  const previous = event.detail.requestConfig?.target?.pickListSelection;
   if (!previous) return;
   const results = event.target;
   const choices = results.querySelector(".pick-list__choices");
