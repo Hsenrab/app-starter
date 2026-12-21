@@ -4,6 +4,25 @@ Follow the [shared style guide](shared/style-guide.md) for the look and page rul
 See `/dev/patterns/` in development for examples. Use the shared stylesheet;
 do not copy the CSS into an app.
 
+## Choice groups
+
+**Use this when:** choosing from related options. Groups stack; use the default
+row for short names, or add `choice-options--list` for long names, more than
+about six options, or options people need to compare.
+
+```html
+<fieldset class="choice-group">
+  <legend>Choose activities</legend>
+  <div class="choice-options">
+    <label><input type="checkbox" name="activity" value="walk"> Walk</label>
+    <label><input type="checkbox" name="activity" value="read"> Read</label>
+  </div>
+</fieldset>
+```
+
+**Setting:** add `choice-options--list` to `choice-options` for one option per
+line; omit it for a wrapping row. The same markup works with radio buttons.
+
 ## Card grid
 
 **Use this when:** several related cards should fit the available space.
