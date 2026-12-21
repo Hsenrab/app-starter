@@ -19,6 +19,15 @@ def patterns(request):
 
 
 def show_patterns(request):
+    examples = [
+        {"label": "Not started", "done": 0, "needed": 7},
+        {"label": "Complete", "done": 7, "needed": 7},
+        {"label": "Over target", "done": 5, "needed": 4},
+        {"label": "Many parts", "done": 15, "needed": 20},
+        {"label": "Minutes", "done": 445, "needed": 240, "unit": "min"},
+        {"label": "Parts 1 and 3", "flags": [True, False, True]},
+    ]
+
     class ExampleForm(forms.Form):
         name = forms.CharField(label="Name")
         email = forms.EmailField(label="Email")
@@ -29,6 +38,7 @@ def show_patterns(request):
         request,
         "shared/patterns.html",
         {
+            "progress_examples": examples,
             "example_form": form,
             "example_messages": [
                 Message(constants.SUCCESS, "Your changes were saved."),
