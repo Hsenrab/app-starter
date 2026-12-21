@@ -16,7 +16,14 @@ pytestmark = pytest.mark.area_pages
 
 
 def test_picker_ignores_out_of_order_responses():
-    browser = shutil.which("chromium") or shutil.which("chromium-browser")
+    browser = next(
+        (
+            path
+            for name in ("chromium", "chromium-browser", "google-chrome")
+            if (path := shutil.which(name))
+        ),
+        None,
+    )
     if not browser:
         pytest.skip("Chromium is not installed")
 
@@ -35,8 +42,10 @@ def test_picker_ignores_out_of_order_responses():
                 ).read_bytes()
             elif path.path == "/dev/patterns/":
                 params = parse_qs(path.query)
-                if params.get("q") in (["Choice 01"], ["Choice 0"]) and not params.get(
-                    "chosen"
+                if (
+                    params.get("q") in (["Choice 02"], ["Choice 0"])
+                    and not params.get("theme")
+                    and not params.get("chosen")
                 ):
                     time.sleep(0.6)
                 request = RequestFactory().get(self.path)
@@ -57,16 +66,23 @@ document.addEventListener("DOMContentLoaded", () => {{
     search.value = value;
     search.dispatchEvent(new Event("input", {{bubbles: true}}));
   }}
-  setTimeout(() => filter("Choice 01"), 100);
-  setTimeout(() => filter("Choice 02"), 150);
+  const theme = document.querySelector('[name=theme]');
+  setTimeout(() => filter("Choice 02"), 100);
+  setTimeout(() => {{
+    theme.value = "Creative";
+    theme.dispatchEvent(new Event("change", {{bubbles: true}}));
+  }}, 150);
   setTimeout(() => {{
     const results = document.querySelector("#picker-results");
     const url = new URL(location.href);
     if (!results.textContent.includes("Showing 1 of 30") ||
-        !results.textContent.includes("Choice 02") || url.searchParams.get("q") !== "Choice 02") {{
+        !results.textContent.includes("Creative") || url.searchParams.get("q") !== "Choice 02" ||
+        url.searchParams.get("theme") !== "Creative") {{
       document.querySelector("#result").textContent = "stale filter";
       return;
     }}
+    theme.value = "";
+    theme.dispatchEvent(new Event("change", {{bubbles: true}}));
     filter("Choice 0");
     setTimeout(() => {{
       const choices = document.querySelector(".pick-list__choices");
