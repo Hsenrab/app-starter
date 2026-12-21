@@ -16,7 +16,7 @@
   <h2>Progress bars</h2>
   <p>The automatic size follows the space available. The other sizes can be chosen explicitly.</p>
   <article class="card patterns-progress-wide">
-    <h3>Wide card</h3>
+    <h3>Full-width card</h3>
     {% include "shared/pattern_progress.html" %}
   </article>
   <article class="card patterns-progress-narrow">
@@ -29,15 +29,19 @@
   </article>
   <article class="card">
     <h3>Examples</h3>
+    <div class="bars">
     {% for example in progress_examples %}
       {% include "shared/patterns/bar.html" with done=example.done needed=example.needed flags=example.flags unit=example.unit label=example.label only %}
     {% endfor %}
+    </div>
   </article>
   <article class="card">
     <h3>Aligned counts and per-bar colours</h3>
+    <div class="bars">
     {% include "shared/patterns/bar.html" with done=5 needed=4 label="Items" bar_colour="#a74236" only %}
     {% include "shared/patterns/bar.html" with done=15 needed=20 label="Tasks" bar_colour="#317153" only %}
     {% include "shared/patterns/bar.html" with done=445 needed=240 unit="min" label="Minutes" bar_colour="#73529a" only %}
+    </div>
   </article>
   <h2>Status labels</h2>
   <p>{% include "shared/patterns/status.html" with status="complete" only %} ·

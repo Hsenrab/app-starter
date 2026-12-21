@@ -84,8 +84,24 @@ main:has(.card) {
   inline-size: min(100%, var(--card-min));
 }
 
-.bar-container {
-  container: progress-bar / inline-size;
+.bars {
+  display: grid;
+  grid-template-columns: max-content minmax(0, var(--bar-max)) max-content max-content;
+  column-gap: var(--space-2);
+}
+
+.bars:not(:has(.bar__extra:not(:empty))) {
+  grid-template-columns: max-content minmax(0, var(--bar-max)) max-content;
+}
+
+.bars .bar-container, .bars .bar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.bars .bar__label {
+  grid-column: 1 / -1;
 }
 
 .bar {
@@ -102,18 +118,55 @@ main:has(.card) {
   font-variant-numeric: tabular-nums;
 }
 
-.bar__count { flex: 0 0 16ch; }
-.bar__percent { flex: 0 0 5ch; text-align: end; }
-.bar__extra { flex: 0 0 3ch; min-inline-size: 0; text-align: end; }
+.bar__percent {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
 
 .bar__visual {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, var(--bar-max)) max-content max-content;
   align-items: center;
-  gap: var(--space-1);
-  flex: 1 1 calc(var(--bar-max) + 3ch + var(--space-1));
+  column-gap: var(--space-2);
+  flex: 0 1 auto;
+  inline-size: max-content;
   min-inline-size: 0;
-  max-inline-size: calc(var(--bar-max) + 3ch + var(--space-1));
 }
+
+.bars .bar__visual {
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
+}
+
+.bar__visual:not(:has(.bar__extra:not(:empty))) {
+  grid-template-columns: minmax(0, var(--bar-max)) max-content;
+}
+
+.bars .bar__visual:not(:has(.bar__extra:not(:empty))) {
+  grid-template-columns: subgrid;
+}
+
+.bars:not(:has(.bar__extra:not(:empty))) .bar__placeholder:not(.bar__placeholder--percent),
+.bar-container:not(.bars .bar-container) .bar__visual:not(:has(.bar__extra:not(:empty))) .bar__placeholder:not(.bar__placeholder--percent) {
+  display: none;
+}
+
+.bar__track {
+  min-inline-size: 0;
+  container: progress-track / inline-size;
+}
+
+.bar__extra, .bar__percent {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.bar__extra { inset-inline-start: calc(100cqw + var(--space-2)); }
+.bar__percent { inset-inline-end: 0; }
+.bar__placeholder { visibility: hidden; white-space: nowrap; }
+.bar__placeholder--percent { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
 .bar__segments {
   display: flex;
@@ -129,14 +182,65 @@ main:has(.card) {
   background: color-mix(in srgb, var(--bar-colour, var(--card-colour, var(--accent))) 25%, var(--surface));
 }
 
-.bar__segment { flex: 1; }
+.bar__segment { flex: 1; min-inline-size: 8px; }
 .bar__segment--done { background: var(--bar-colour, var(--card-colour, var(--accent))); }
-.bar__smooth { flex: 1; min-inline-size: 0; inline-size: 0; max-inline-size: var(--bar-max); border: 0; overflow: hidden; -webkit-appearance: none; appearance: none; }
+.bar__smooth { display: block; inline-size: 100%; max-inline-size: var(--bar-max); border: 0; overflow: hidden; -webkit-appearance: none; appearance: none; }
+.bar__smooth--fallback { display: none; }
 .bar__smooth::-webkit-progress-bar { background: transparent; }
 .bar__smooth::-webkit-progress-value { background: var(--bar-colour, var(--card-colour, var(--accent))); border-radius: var(--radius); }
 .bar__smooth::-moz-progress-bar { background: var(--bar-colour, var(--card-colour, var(--accent))); border-radius: var(--radius); }
 .bar--compact .bar__percent, .bar--mini .bar__percent,
+.bar--compact .bar__placeholder--percent,
 .bar--mini .bar__visual { display: none; }
+
+@container progress-track (width < 8px) {
+  .bar__segments:has(> :nth-child(1)) { display: none; }
+  .bar__segments:has(> :nth-child(1)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 20px) {
+  .bar__segments:has(> :nth-child(2)) { display: none; }
+  .bar__segments:has(> :nth-child(2)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 32px) {
+  .bar__segments:has(> :nth-child(3)) { display: none; }
+  .bar__segments:has(> :nth-child(3)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 44px) {
+  .bar__segments:has(> :nth-child(4)) { display: none; }
+  .bar__segments:has(> :nth-child(4)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 56px) {
+  .bar__segments:has(> :nth-child(5)) { display: none; }
+  .bar__segments:has(> :nth-child(5)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 68px) {
+  .bar__segments:has(> :nth-child(6)) { display: none; }
+  .bar__segments:has(> :nth-child(6)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 80px) {
+  .bar__segments:has(> :nth-child(7)) { display: none; }
+  .bar__segments:has(> :nth-child(7)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 92px) {
+  .bar__segments:has(> :nth-child(8)) { display: none; }
+  .bar__segments:has(> :nth-child(8)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 104px) {
+  .bar__segments:has(> :nth-child(9)) { display: none; }
+  .bar__segments:has(> :nth-child(9)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 116px) {
+  .bar__segments:has(> :nth-child(10)) { display: none; }
+  .bar__segments:has(> :nth-child(10)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 128px) {
+  .bar__segments:has(> :nth-child(11)) { display: none; }
+  .bar__segments:has(> :nth-child(11)) + .bar__smooth--fallback { display: block; }
+}
+@container progress-track (width < 140px) {
+  .bar__segments:has(> :nth-child(12)) { display: none; }
+  .bar__segments:has(> :nth-child(12)) + .bar__smooth--fallback { display: block; }
+}
 
 .status { font-weight: 700; }
 .status--complete { color: var(--ok); }

@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.conf import settings
 from django.template.loader import render_to_string
 
 pytestmark = pytest.mark.area_pages
@@ -22,6 +23,11 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert "5 / 4" in content
     assert "15 / 20" in content
     assert "445 / 240 min" in content
+    assert content.count('class="bars"') == 4
+    examples = content.split("<h3>Examples</h3>", 1)[1].split("</article>", 1)[0]
+    assert 'class="bars"' in examples
+    assert "--card-colour" not in examples
+    assert "--bar-colour" not in examples
     card_gallery = content.split(
         '<section class="patterns-section patterns-progress-examples">'
     )[0]
@@ -120,6 +126,22 @@ def test_progress_bar_custom_colour_is_local_to_bar():
         {"done": 5, "needed": 7, "bar_colour": "#317153"},
     )
     assert 'style="--bar-colour: #317153"' in content
+
+
+def test_progress_bar_renders_independently():
+    content = render_to_string("shared/patterns/bar.html", {"done": 5, "needed": 7})
+    assert 'class="bar-container"' in content
+    assert 'class="bars"' not in content
+    assert 'class="bar__smooth bar__smooth--fallback"' in content
+
+
+def test_progress_styles_use_accent_and_content_sized_columns():
+    styles = (settings.BASE_DIR / "shared/static/shared/patterns.css").read_text()
+    tokens = (settings.BASE_DIR / "shared/static/shared/tokens.css").read_text()
+    assert "var(--bar-colour, var(--card-colour, var(--accent)))" in styles
+    assert "grid-template-columns: max-content minmax(0, var(--bar-max))" in styles
+    assert not re.search(r"\b\d+ch\b", styles)
+    assert "@property --accent" in tokens
 
 
 @pytest.mark.parametrize(
