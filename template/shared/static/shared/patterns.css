@@ -354,7 +354,74 @@ button.bar__segment:focus-visible::before { outline: 3px solid var(--text); outl
   .bar__segments:has(> :nth-child(12 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 
-.status { font-weight: 700; }
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tick-list__row {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: var(--line) solid var(--border);
+  cursor: pointer;
+}
+
+.tick-list__row small { display: block; }
+.tick-list__row:has(input:checked) { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.tick-list__hint { margin-block: var(--space-1); color: var(--muted); }
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filter-bar input[type="search"] { flex: 1 1 12rem; inline-size: auto; }
+.filter-bar select { flex: 1 1 auto; inline-size: auto; max-inline-size: 100%; }
+.filter-bar .filter-chip { position: relative; gap: 0; cursor: pointer; }
+.filter-chip input { position: absolute; opacity: 0; }
+.filter-chip span {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: var(--line) solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--surface);
+}
+.filter-chip input:checked + span { background: var(--accent); color: var(--surface); }
+.filter-chip input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+.pick-list__choices { max-block-size: 20rem; overflow-y: auto; }
+.pick-list__choices .tick-list__row:last-child { border-block-end: 0; }
+.change-link { color: var(--accent); text-decoration: underline; }
+.clear-link {
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tag {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tag-colour, var(--accent)) 18%, var(--surface));
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.status { padding: 0; background: none; font-size: inherit; }
 .status--complete { color: var(--ok); }
 .status--in-progress { color: var(--warn); }
 .status--not-started { color: var(--muted); }
