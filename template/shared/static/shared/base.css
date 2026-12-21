@@ -90,6 +90,10 @@ input,
 select {
   font: inherit;
   min-block-size: var(--tap);
+}
+
+input,
+select {
   min-inline-size: var(--tap);
 }
 
@@ -106,7 +110,7 @@ button {
   background: var(--surface);
 }
 
-input,
+input:not([type="checkbox"]):not([type="radio"]),
 select {
   inline-size: 100%;
   padding: var(--space-2) var(--space-3);
@@ -116,8 +120,60 @@ select {
   background: var(--surface);
 }
 
+input[type="checkbox"],
+input[type="radio"] {
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
 label {
   font-weight: 600;
+}
+
+label:has(input[type="checkbox"]),
+label:has(input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap);
+  font-weight: 400;
+}
+
+fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.choice-group {
+  margin-block-start: var(--space-4);
+}
+
+.choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+}
+
+.choice-options label {
+  max-inline-size: 100%;
+}
+
+.choice-options--list {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 summary {

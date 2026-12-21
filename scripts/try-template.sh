@@ -173,6 +173,7 @@ files=(
   docs/patterns.md
   docs/shared/architecture.md
   docs/shared/decisions.md
+  docs/shared/style-guide.md
   .github/workflows/check.yml
   .github/workflows/copilot-setup-steps.yml
   .python-version

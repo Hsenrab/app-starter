@@ -2,8 +2,39 @@
 {% block title %}Shared patterns | {{ app_title }}{% endblock %}
 {% block content %}
 <h1>Shared patterns</h1>
-<p>Cards arrange themselves to fit the space available.</p>
-<h2>Card grid</h2>
+<p>Explore shared form controls and cards that fit the space available.</p>
+<section class="card patterns-section">
+  <h2>Form choices</h2>
+  <fieldset class="choice-group">
+    <legend>Choose a time</legend>
+    <div class="choice-options">
+      <label><input type="radio" name="time" value="morning"> Morning</label>
+      <label><input type="radio" name="time" value="evening"> Evening</label>
+    </div>
+  </fieldset>
+  <fieldset class="choice-group">
+    <legend>Activities in a row</legend>
+    <div class="choice-options">
+      <label><input type="checkbox" name="activity-row" value="walk"> Walk</label>
+      <label><input type="checkbox" name="activity-row" value="read"> Read</label>
+      <label><input type="checkbox" name="activity-row" value="sing"> Sing</label>
+      <label><input type="checkbox" name="activity-row" value="cook"> Cook</label>
+      <label><input type="checkbox" name="activity-row" value="draw"> Draw</label>
+    </div>
+  </fieldset>
+  <fieldset class="choice-group">
+    <legend>Activities in a list</legend>
+    <div class="choice-options choice-options--list">
+      <label><input type="checkbox" name="activity-list" value="walk"> Walk</label>
+      <label><input type="checkbox" name="activity-list" value="read"> Read</label>
+      <label><input type="checkbox" name="activity-list" value="sing"> Sing</label>
+      <label><input type="checkbox" name="activity-list" value="cook"> Cook</label>
+      <label><input type="checkbox" name="activity-list" value="draw"> Draw</label>
+    </div>
+  </fieldset>
+  <button type="button">Apply</button>
+</section>
+<h2 class="patterns-section">Card grid</h2>
 {% include "shared/pattern_cards.html" %}
 <section class="patterns-section patterns-narrow-example">
   <h2>Narrow space</h2>
