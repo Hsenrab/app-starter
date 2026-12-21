@@ -64,6 +64,7 @@
   border-start-end-radius: calc(var(--radius) - var(--line));
   background: color-mix(in srgb, var(--card-colour, var(--accent)) var(--card-tint), var(--surface));
   color: var(--text);
+  font-family: var(--font-heading);
 }
 
 .card__heading h2,
@@ -111,6 +112,20 @@ main:has(.card) {
 .patterns-section {
   margin-block-start: var(--space-6);
 }
+
+.font-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-4);
+}
+
+.font-example { min-inline-size: 0; }
+.font-example--device { --font-heading: var(--font); }
+.font-example--atkinson { --font-heading: "Atkinson Hyperlegible", var(--font); }
+.font-example--lato { --font-heading: "Lato", var(--font); }
+.font-example--nunito { --font-heading: "Nunito", var(--font); }
+.font-example--source { --font-heading: "Source Sans 3", var(--font); }
+.font-example .site-header { margin-block-end: var(--space-3); }
 
 .patterns-narrow-boxes {
   display: flex;
