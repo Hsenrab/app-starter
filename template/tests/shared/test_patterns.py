@@ -22,6 +22,30 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert content.count('class="cards"') == 4
     assert content.count('class="cards-container"') == 4
     assert content.count('class="card"') == 12
+    assert content.count('type="checkbox"') == 10
+    assert content.count('type="radio"') == 2
+    assert "<legend>Choose a time</legend>" in content
+    assert content.count('class="choice-group"') == 3
+    for legend, variant, name in (
+        ("Activities in a row", "choice-options", "activity-row"),
+        (
+            "Activities in a list",
+            "choice-options choice-options--list",
+            "activity-list",
+        ),
+    ):
+        group = content.split(f"<legend>{legend}</legend>", 1)[1].split(
+            "</fieldset>", 1
+        )[0]
+        assert f'<div class="{variant}">' in group
+        options = group.split("</div>", 1)[0]
+        assert re.findall(rf'name="{name}" value="(\w+)"', options) == [
+            "walk",
+            "read",
+            "sing",
+            "cook",
+            "draw",
+        ]
     assert content.count("--card-colour:") == 8
     assert content.count('<summary class="card__heading">') == 2
     narrow = content.split(
