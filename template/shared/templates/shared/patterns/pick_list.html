@@ -3,6 +3,7 @@
       hx-trigger="submit, change[target.tagName=='SELECT'||target.closest('.filter-chip')], input[target.type=='search'] changed delay:300ms, search[target.type=='search']"
       hx-replace-url="true" hx-sync="this:replace" hx-history="false">
   <input type="hidden" name="picker" value="{{ picker_id }}">
+  <button type="submit" hidden>Apply</button>
   {% include "shared/patterns/filter_bar.html" %}
   {% include "shared/patterns/pick_results.html" %}
 </form>

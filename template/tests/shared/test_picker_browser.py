@@ -102,7 +102,7 @@ document.addEventListener("DOMContentLoaded", () => {{
           document.querySelector("#result").textContent = "filter lost selection or focus";
           return;
         }}
-        search.form.requestSubmit();
+        search.form.requestSubmit(search.form.querySelector('button[type=submit]'));
         setTimeout(() => {{
           if (requests !== count + 2 || document.activeElement !== search) {{
             document.querySelector("#result").textContent = "submit failed";

@@ -156,6 +156,7 @@ def test_pick_list_form_and_clear(client):
         assert f'hx-target="#{picker}-results"' in form
         assert "delay:300ms" in form and "submit," in form
         assert 'hx-replace-url="true"' in form and "hx-push-url" not in form
+        assert form.index('<button type="submit" hidden>') < form.index('name="clear"')
         inputs = re.findall(r'<input[^>]*name="chosen"[^>]*>', form)
         assert len(inputs) == 30
         assert all("hx-get" not in item and "hx-trigger" not in item for item in inputs)
