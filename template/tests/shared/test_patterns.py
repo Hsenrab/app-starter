@@ -45,6 +45,9 @@ def test_patterns_gallery_requires_person_and_is_linked_from_home(client):
     assert "5 / 4" in content
     assert "15 / 20" in content
     assert "445 / 240 min" in content
+    assert "<h3>Segment labels</h3>" in content
+    assert 'aria-label="Artist: 2 of 3 done"' in content
+    assert "<script" not in content.lower()
     assert content.count('class="bars"') == 4
     examples = content.split("<h3>Examples</h3>", 1)[1].split("</article>", 1)[0]
     assert 'class="bars"' in examples
@@ -179,6 +182,66 @@ def test_progress_bar_renders_independently():
     assert 'class="bar-container"' in content
     assert 'class="bars"' not in content
     assert 'class="bar__smooth bar__smooth--fallback"' in content
+
+
+def test_progress_segment_labels_have_unique_targets_and_accessible_names():
+    context = {
+        "flags": [True, False, True],
+        "label": "Artist",
+        "labels": [
+            {"title": "Drawing from life", "detail": "Done 03 Dec 26"},
+            {"title": "Printing"},
+        ],
+    }
+    first = render_to_string("shared/patterns/bar.html", context)
+    second = render_to_string("shared/patterns/bar.html", context)
+    for content in (first, second):
+        assert 'role="group" aria-label="Artist: 2 of 3 done"' in content
+        assert 'aria-label="Part 1, done: Drawing from life, Done 03 Dec 26"' in content
+        assert 'aria-label="Part 2, not done: Printing"' in content
+        targets = re.findall(r'popovertarget="([^"]+)"', content)
+        ids = re.findall(r'class="bar__label-pop" id="([^"]+)" popover', content)
+        assert len(targets) == 2
+        assert targets == ids
+        assert len(set(ids)) == 2
+        assert '<span class="bar__segment bar__segment--done"></span>' in content
+        assert "<script" not in content.lower()
+    assert set(re.findall(r'popovertarget="([^"]+)"', first)).isdisjoint(
+        re.findall(r'popovertarget="([^"]+)"', second)
+    )
+
+
+def test_compact_bar_escapes_labels_and_skips_empty_entries():
+    content = render_to_string(
+        "shared/patterns/bar.html",
+        {
+            "done": 1,
+            "needed": 3,
+            "size": "compact",
+            "labels": [None, {"title": "<Printing>"}, {"title": ""}],
+        },
+    )
+    assert 'role="group" aria-label="1 of 3 done"' in content
+    assert 'aria-label="Part 2, not done: &lt;Printing&gt;"' in content
+    assert content.count("popovertarget=") == 1
+    assert content.count('<span class="bar__segment') == 2
+    assert "<Printing>" not in content
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        {"done": 1, "needed": 3},
+        {"done": 1, "needed": 3, "size": "mini", "labels": [{"title": "One"}]},
+        {"done": 1, "needed": 13, "labels": [{"title": "One"}]},
+        {"done": 1, "needed": 3, "unit": "min", "labels": [{"title": "One"}]},
+    ],
+)
+def test_progress_bar_without_segment_labels_stays_an_image(context):
+    content = render_to_string("shared/patterns/bar.html", context)
+    assert 'role="img"' in content
+    assert "popovertarget" not in content
+    assert "bar__label-pop" not in content
 
 
 def test_progress_styles_use_accent_and_content_sized_columns():

@@ -223,6 +223,7 @@ main:has(.card) {
 
 .bar__segments {
   display: flex;
+  align-items: center;
   gap: var(--space-1);
   flex: 1;
   min-inline-size: 0;
@@ -237,6 +238,64 @@ main:has(.card) {
 
 .bar__segment { flex: 1; min-inline-size: 8px; }
 .bar__segment--done { background: var(--bar-colour, var(--card-colour, var(--accent))); }
+button.bar__segment {
+  position: relative;
+  block-size: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: 0;
+}
+
+button.bar__segment::before {
+  content: "";
+  display: block;
+  block-size: 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bar-colour, var(--card-colour, var(--accent))) 25%, var(--surface));
+}
+
+button.bar__segment--done::before {
+  background: var(--bar-colour, var(--card-colour, var(--accent)));
+}
+
+button.bar__segment:hover::before { outline: 1px solid var(--muted); outline-offset: 1px; }
+button.bar__segment:has(+ .bar__label-pop:popover-open)::before { outline: 2px solid var(--text); outline-offset: 2px; }
+button.bar__segment:focus-visible::before { outline: 3px solid var(--text); outline-offset: 3px; }
+
+.bar__label-pop {
+  position: fixed;
+  inset: auto var(--gutter) var(--gutter);
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-3);
+  inline-size: calc(100% - 2 * var(--gutter));
+  max-inline-size: min(18rem, 100vw - 2 * var(--gutter));
+  border: var(--line) solid var(--border);
+  border-inline-start: var(--card-edge) solid var(--bar-colour, var(--card-colour, var(--accent)));
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+  font-size: var(--text-sm);
+}
+
+.bar__segment:not(.bar__segment--done) + .bar__label-pop {
+  border-inline-start-color: color-mix(in srgb, var(--bar-colour, var(--card-colour, var(--accent))) 25%, var(--surface));
+}
+
+.bar__label-pop strong, .bar__label-pop span { display: block; }
+.bar__label-pop span { color: var(--muted); }
+
+@supports (position-area: bottom) {
+  .bar__label-pop {
+    inset: auto;
+    margin: var(--space-1) 0 0;
+    inline-size: max-content;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
 .bar__smooth { display: block; inline-size: 100%; max-inline-size: var(--bar-max); border: 0; overflow: hidden; -webkit-appearance: none; appearance: none; }
 .bar__smooth--fallback { display: none; }
 .bar__smooth::-webkit-progress-bar { background: transparent; }
@@ -247,52 +306,52 @@ main:has(.card) {
 .bar--mini .bar__visual { display: none; }
 
 @container progress-track (width < 8px) {
-  .bar__segments:has(> :nth-child(1)) { display: none; }
-  .bar__segments:has(> :nth-child(1)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(1 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(1 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 20px) {
-  .bar__segments:has(> :nth-child(2)) { display: none; }
-  .bar__segments:has(> :nth-child(2)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(2 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(2 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 32px) {
-  .bar__segments:has(> :nth-child(3)) { display: none; }
-  .bar__segments:has(> :nth-child(3)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(3 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(3 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 44px) {
-  .bar__segments:has(> :nth-child(4)) { display: none; }
-  .bar__segments:has(> :nth-child(4)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(4 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(4 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 56px) {
-  .bar__segments:has(> :nth-child(5)) { display: none; }
-  .bar__segments:has(> :nth-child(5)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(5 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(5 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 68px) {
-  .bar__segments:has(> :nth-child(6)) { display: none; }
-  .bar__segments:has(> :nth-child(6)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(6 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(6 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 80px) {
-  .bar__segments:has(> :nth-child(7)) { display: none; }
-  .bar__segments:has(> :nth-child(7)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(7 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(7 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 92px) {
-  .bar__segments:has(> :nth-child(8)) { display: none; }
-  .bar__segments:has(> :nth-child(8)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(8 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(8 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 104px) {
-  .bar__segments:has(> :nth-child(9)) { display: none; }
-  .bar__segments:has(> :nth-child(9)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(9 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(9 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 116px) {
-  .bar__segments:has(> :nth-child(10)) { display: none; }
-  .bar__segments:has(> :nth-child(10)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(10 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(10 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 128px) {
-  .bar__segments:has(> :nth-child(11)) { display: none; }
-  .bar__segments:has(> :nth-child(11)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(11 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(11 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 @container progress-track (width < 140px) {
-  .bar__segments:has(> :nth-child(12)) { display: none; }
-  .bar__segments:has(> :nth-child(12)) + .bar__smooth--fallback { display: block; }
+  .bar__segments:has(> :nth-child(12 of .bar__segment)) { display: none; }
+  .bar__segments:has(> :nth-child(12 of .bar__segment)) + .bar__smooth--fallback { display: block; }
 }
 
 .status { font-weight: 700; }

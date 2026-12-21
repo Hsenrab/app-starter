@@ -109,6 +109,13 @@
     {% endfor %}
     </div>
   </article>
+  <article class="card patterns-progress-wide">
+    <h3>Segment labels</h3>
+    <p>Choose a segment to see what it represents.</p>
+    {% for example in segment_examples %}
+      {% include "shared/patterns/bar.html" with flags=example.flags label=example.label labels=example.labels only %}
+    {% endfor %}
+  </article>
   <article class="card">
     <h3>Aligned counts and per-bar colours</h3>
     <div class="bars">
