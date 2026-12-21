@@ -4,6 +4,50 @@ Follow the [shared style guide](shared/style-guide.md) for the look and page rul
 See `/dev/patterns/` in development for examples. Use the shared stylesheet;
 do not copy the CSS into an app.
 
+## Site header and menu
+
+**Use this when:** every page needs navigation and the signed-in person.
+Links come from the app's `nav.html`; mark the current link with
+`aria-current="page"` using `request.resolver_match.url_name`. The shared
+header displays the links in a row or behind a native Menu on narrow screens.
+
+## Page header
+
+**Use this when:** a page needs a title, optional back link and at most one
+main action.
+
+```django
+{% include "shared/patterns/page_header.html" with title="Notes" back_url=back_url action_url=import_url action_text="Import notes" only %}
+```
+
+`back_text` defaults to "Back". Omit `back_url` or `action_url` to hide them.
+
+## Message box
+
+**Use this when:** reporting the result of an action. Use Django's
+`messages.success`, `messages.warning` or `messages.error` in a view; the
+base page combines messages in one box before the page title. Errors are
+announced immediately, other messages politely.
+
+## Error summary
+
+**Use this when:** a form has validation errors. Include
+`shared/patterns/error_summary.html` with `form=form` at the top of the form.
+Render each field's errors next to that field as well, and associate them
+using `aria-describedby`.
+
+## Empty state
+
+**Use this when:** a list has no items. Include
+`shared/patterns/empty.html` with `text`, and optionally `link_url` and
+`link_text` to suggest the next step.
+
+## Date
+
+**Use this when:** displaying a date. Load `shared_ui` and use `display_date`
+inside `<time datetime="{{ value|date:'Y-m-d' }}">`; the shared `DATE_FORMAT`
+produces `08 Dec 26`. The `time` element uses tabular numbers.
+
 ## Choice groups
 
 **Use this when:** choosing from related options. Groups stack; use the default

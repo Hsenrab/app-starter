@@ -1,8 +1,32 @@
 {% extends "shared/base.html" %}
+{% load shared_ui %}
 {% block title %}Shared patterns | {{ app_title }}{% endblock %}
 {% block content %}
-<h1>Shared patterns</h1>
-<p>Explore shared form controls and cards that fit the space available.</p>
+{% include "shared/patterns/page_header.html" with title="Shared patterns" back_url="/" action_url="#card-grid" action_text="See cards" only %}
+<section class="patterns-section">
+  <h2>Message box</h2>
+  <p>Use one box for the result of an action.</p>
+  {% if not messages %}{% include "shared/patterns/messages.html" with messages=example_messages only %}{% endif %}
+</section>
+<section class="patterns-section">
+  <h2>Form errors</h2>
+  <form>
+    {% include "shared/patterns/error_summary.html" with form=example_form only %}
+    {% for field in example_form %}
+      <p><label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {% if field.errors %}<span class="field-error" id="{{ field.auto_id }}_error">{% for error in field.errors %}{{ error }} {% endfor %}</span>{% endif %}
+      {{ field }}</p>
+    {% endfor %}
+  </form>
+</section>
+<section class="patterns-section">
+  <h2>Empty state</h2>
+  {% include "shared/patterns/empty.html" with text="No notes yet." link_url="/example/import/" link_text="Import notes" only %}
+</section>
+<section class="patterns-section">
+  <h2>Dates</h2>
+  <p><time datetime="{{ example_date|date:'Y-m-d' }}">{{ example_date|display_date }}</time></p>
+</section>
 <section class="card patterns-section">
   <h2>Form choices</h2>
   <fieldset class="choice-group">
@@ -34,7 +58,9 @@
   </fieldset>
   <button type="button">Apply</button>
 </section>
-<h2 class="patterns-section">Card grid</h2>
+<h2>Cards</h2>
+<p>Cards arrange themselves to fit the space available.</p>
+<h2 id="card-grid">Card grid</h2>
 {% include "shared/pattern_cards.html" %}
 <section class="patterns-section patterns-narrow-example">
   <h2>Narrow space</h2>

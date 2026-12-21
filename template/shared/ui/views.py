@@ -1,4 +1,9 @@
+from datetime import date
+
+from django import forms
 from django.conf import settings
+from django.contrib.messages import constants
+from django.contrib.messages.storage.base import Message
 from django.http import Http404
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
@@ -14,4 +19,22 @@ def patterns(request):
 
 
 def show_patterns(request):
-    return render(request, "shared/patterns.html")
+    class ExampleForm(forms.Form):
+        name = forms.CharField(label="Name")
+        email = forms.EmailField(label="Email")
+
+    form = ExampleForm({"name": "", "email": "not-an-email"})
+    form.is_valid()
+    return render(
+        request,
+        "shared/patterns.html",
+        {
+            "example_form": form,
+            "example_messages": [
+                Message(constants.SUCCESS, "Your changes were saved."),
+                Message(constants.WARNING, "Check the remaining details."),
+                Message(constants.ERROR, "Something needs your attention."),
+            ],
+            "example_date": date(2026, 12, 8),
+        },
+    )
