@@ -186,7 +186,13 @@ def test_pick_list_form_and_clear(client):
         ]
     response = client.get(
         "/dev/patterns/",
-        {"q": "02", "theme": "Creative", "chosen": ["1", "2"], "clear": "1"},
+        {
+            "q": "02",
+            "theme": "Creative",
+            "chosen": ["1", "2"],
+            "clear": "1",
+            "picker": "picker",
+        },
         HTTP_HX_REQUEST="true",
     )
     assert b"<!doctype html>" not in response.content
