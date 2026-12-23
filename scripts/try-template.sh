@@ -8,6 +8,19 @@ fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # area: checks
+skill=".github/skills/modern-web-guidance"
+test -f "$root/template/$skill/SKILL.md"
+test -f "$root/template/$skill/LICENSE"
+test -d "$root/template/$skill/guides"
+diff -qr "$root/$skill" "$root/template/$skill"
+grep -Fq 'modern-web-guidance@1.0.4' "$root/template/$skill/SKILL.md"
+if grep -Fq 'modern-web-guidance@latest' "$root/template/$skill/SKILL.md"; then
+  echo "Modern Web Guidance helper must be pinned" >&2
+  exit 1
+fi
+grep -Fqx '.github/skills/modern-web-guidance/*' "$root/template/shared/starter-owned.txt"
+echo "Modern Web Guidance skill is present, pinned and starter-owned"
+# area: checks
 python - "$root/template/docs" <<'PY'
 import re
 import sys
@@ -108,6 +121,7 @@ git -C "$tmp/template" commit -qm "Current template"
 
 answers=(-d app_name=badges -d "app_title=Badges 😀 &" -d "description=Track badges")
 copier copy --defaults --vcs-ref HEAD "${answers[@]}" "$tmp/template" "$tmp/fresh-app"
+diff -qr "$root/template/$skill" "$tmp/fresh-app/$skill"
 for file in "${task_chain_files[@]}"; do
   cmp "$root/template/$file" "$tmp/fresh-app/$file"
   rm "$tmp/template/template/$file"
