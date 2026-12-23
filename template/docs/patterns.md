@@ -46,7 +46,7 @@ question as the proposal title and a `back` URL for the page the person came
 from. Pass the following to show the simple page:
 
 ```python
-simple={
+simple = {
     "button_text": "Remove member",
     "lines": ["This removes the member from the group."],
     "danger": True,
