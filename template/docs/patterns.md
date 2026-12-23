@@ -36,6 +36,32 @@ main action.
 
 `back_text` defaults to "Back". Omit `back_url` or `action_url` to hide them.
 
+## Simple confirmation
+
+**Use this when:** confirming one action on one record. For an import of many
+rows, use the default `confirm_flow` summary instead.
+
+Store the inputs in the session and call `confirm_flow` as usual, with a
+question as the proposal title and a `back` URL for the page the person came
+from. Pass the following to show the simple page:
+
+```python
+simple={
+    "button_text": "Remove member",
+    "lines": ["This removes the member from the group."],
+    "danger": True,
+}
+```
+
+`lines` is optional and should contain at most two short lines. Omit `danger`
+for a normal action; use it only for a destructive action and never alongside
+another red action on the same screen. Cancel drops the inputs and returns to
+`back`; a successful action also returns there with a message.
+
+Keep the access checks in both the proposal and apply actions. As with the
+import summary, `confirm_flow` rebuilds the proposal on submission before
+applying it in a transaction, so the action uses current data.
+
 ## Message box
 
 **Use this when:** reporting the result of an action. Use Django's
