@@ -119,6 +119,8 @@ document.addEventListener("DOMContentLoaded", async () => {{
     const filtered = settled(() => filter("Choice 0"));
     await pause(299);
     check(requests === count, "search not debounced");
+    await pause(1);
+    check(requests === count + 1, "search did not run after 300ms");
     await filtered;
     const selected = document.querySelector("#picker-choice-2");
     check(selected && selected.checked && document.activeElement === search &&
