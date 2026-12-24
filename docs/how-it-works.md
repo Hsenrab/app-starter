@@ -48,3 +48,8 @@ event policy allows the review workflow and identifies the manual policy step.
 
 The dev container installs Copier with the shared requirements. The update
 script runs it as a Python module, without requiring its executable on PATH.
+
+## HOW-06 Flagged progress targets
+
+The shared progress bar can count completed parts against a separate target
+while showing one labelled segment per part.
