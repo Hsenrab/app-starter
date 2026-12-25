@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -39,13 +40,23 @@ def test_deploy_only_runs_from_release_tags_in_production():
     )
     assert "DJANGO_SECRET_KEY_REFERENCE" not in str(job)
     assert "add-mask" in deploy["run"]
+    assert "mask_value=${django_secret_key//'%'/'%25'}" in deploy["run"]
+    assert "mask_value=${mask_value//$'\\r'/'%0D'}" in deploy["run"]
+    assert "mask_value=${mask_value//$'\\n'/'%0A'}" in deploy["run"]
     assert "openssl rand -base64 48" in deploy["run"]
-    assert 'djangoSecretKey="$django_secret_key"' in deploy["run"]
+    assert "json.dumps(sys.argv[1])" in deploy["run"]
+    assert 'djangoSecretKey="$django_secret_key_parameter"' in deploy["run"]
 
 
 @pytest.mark.parametrize(
     ("app_exists", "existing_key"),
-    [(True, "kept-existing-signing-key"), (False, "")],
+    [
+        (True, "kept-existing-signing-key"),
+        (True, "None"),
+        (True, "@generated-signing-key"),
+        (True, "value%25with\nnewline"),
+        (False, ""),
+    ],
 )
 def test_infrastructure_deploy_preserves_or_generates_signing_key(
     tmp_path, app_exists, existing_key
@@ -54,7 +65,7 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
     calls = tmp_path / "az-calls"
     az.write_text(
         "#!/bin/bash\n"
-        'printf "%s\\n" "$*" >> "$AZ_CALLS"\n'
+        'printf "%s\\n" "$@" >> "$AZ_CALLS"\n'
         'if [[ "$1 $2" == "webapp list" ]]; then\n'
         '  if [[ "$APP_EXISTS" == "yes" ]]; then printf "%s\\n" "$APP_NAME"; fi\n'
         'elif [[ "$1 $2" == "webapp config" ]]; then\n'
@@ -96,18 +107,21 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
     )
 
     assert result.returncode == 0, result.stderr
-    deployed = next(
-        line for line in calls.read_text().splitlines() if line.startswith("deployment")
+    deployed_key = next(
+        line.partition("=")[2]
+        for line in calls.read_text().splitlines()
+        if line.startswith("djangoSecretKey=")
     )
-    if app_exists:
+    if app_exists and existing_key not in ("", "None"):
         signing_key = existing_key
-        assert f"djangoSecretKey={existing_key}" in deployed
-        assert f"::add-mask::{existing_key}" in result.stdout
     else:
-        generated_key = deployed.split("djangoSecretKey=", 1)[1].split()[0]
-        assert len(generated_key) >= 32
-        assert f"::add-mask::{generated_key}" in result.stdout
-        signing_key = generated_key
+        signing_key = json.loads(deployed_key)
+        assert len(signing_key) >= 32
+    assert json.loads(deployed_key) == signing_key
+    masked_key = (
+        signing_key.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    )
+    assert f"::add-mask::{masked_key}" in result.stdout
     assert signing_key not in github_env.read_text()
     assert signing_key not in summary.read_text()
     assert "APP_URL=https://app.example.test" in github_env.read_text()

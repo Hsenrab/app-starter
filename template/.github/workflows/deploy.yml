@@ -78,10 +78,15 @@ jobs:
               --resource-group "$APP_RESOURCE_GROUP" --name "$APP_NAME" \
               --query "[?name=='DJANGO_SECRET_KEY'].value | [0]" --output tsv)
           fi
-          if [[ -z "$django_secret_key" ]]; then
+          if [[ -z "$django_secret_key" || "$django_secret_key" == "None" ]]; then
             django_secret_key=$(openssl rand -base64 48)
           fi
-          echo "::add-mask::$django_secret_key"
+          mask_value=${django_secret_key//'%'/'%25'}
+          mask_value=${mask_value//$'\r'/'%0D'}
+          mask_value=${mask_value//$'\n'/'%0A'}
+          echo "::add-mask::$mask_value"
+          django_secret_key_parameter=$(python -c \
+            'import json, sys; print(json.dumps(sys.argv[1]))' "$django_secret_key")
           url=$(az deployment group create \
             --resource-group "$APP_RESOURCE_GROUP" \
             --template-file infra/main.bicep \
@@ -90,7 +95,7 @@ jobs:
               planResourceId="$PLAN_RESOURCE_ID" postgresHost="$POSTGRES_HOST" \
               databaseName="$DATABASE_NAME" \
               applicationInsightsConnectionString="$APPLICATIONINSIGHTS_CONNECTION_STRING" \
-              djangoSecretKey="$django_secret_key" \
+              djangoSecretKey="$django_secret_key_parameter" \
             --query properties.outputs.webAppUrl.value -o tsv)
           test -n "$url"
           echo "APP_URL=$url" >> "$GITHUB_ENV"
