@@ -53,6 +53,27 @@ done
 echo "Task-chain template files match the starter"
 bash "$root/template/scripts/check-bicep" "$root"
 # area: checks
+python - "$root/shared-infra/main.bicep" <<'PY'
+import json
+import subprocess
+import sys
+
+template = json.loads(subprocess.check_output(
+    ["bicep", "build", sys.argv[1], "--no-restore", "--stdout"], text=True
+))
+server_type = "Microsoft.DBforPostgreSQL/flexibleServers"
+[server] = [r for r in template["resources"] if r["type"] == server_type]
+[rule] = [r for r in template["resources"] if r["type"] == server_type + "/firewallRules"]
+server_name = server["name"][1:-1]
+assert rule["name"] == (
+    f"[format('{{0}}/{{1}}', {server_name}, "
+    "'AllowAllAzureServicesAndResourcesWithinAzureIps')]"
+)
+assert rule["dependsOn"] == [f"[resourceId('{server_type}', {server_name})]"]
+assert rule["properties"] == {"startIpAddress": "0.0.0.0", "endIpAddress": "0.0.0.0"}
+print("Shared PostgreSQL Azure-services firewall rule is configured")
+PY
+# area: checks
 if command -v pwsh >/dev/null 2>&1; then
   SHARED_INFRA_SCRIPT="$root/shared-infra/deploy.ps1" pwsh -NoProfile -Command '
     function az { throw "Dry run must not call Azure" }

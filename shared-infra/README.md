@@ -25,8 +25,10 @@ This creates a shared resource group, Linux Basic B1 App Service plan, PostgreSQ
 17 Burstable B1ms server (32 GB, Entra-only sign-in, no HA, 30-day automatic
 backups), capped Log Analytics workspace (0.1 GB/day), linked Application
 Insights and a monthly budget alert at 80%. The current signed-in user becomes
-the PostgreSQL Entra administrator. The server has public network access, but
-no firewall rules are opened here. Database access for apps is a later task.
+the PostgreSQL Entra administrator. The server has public network access. Its
+firewall rule allows connections from Azure services and resources, including
+those in other customers' subscriptions. This is acceptable because sign-in is
+Entra-only and each app's login is restricted to its own database.
 The budget covers only the shared group and **alerts, it does not stop spend**.
 The monitoring cap may cause telemetry to be missed.
 
