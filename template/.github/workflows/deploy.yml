@@ -71,8 +71,9 @@ jobs:
       - name: Deploy app infrastructure
         run: |
           django_secret_key=""
-          if az webapp show --resource-group "$APP_RESOURCE_GROUP" --name "$APP_NAME" \
-              --only-show-errors >/dev/null 2>&1; then
+          existing_web_apps=$(az webapp list --resource-group "$APP_RESOURCE_GROUP" \
+            --query '[].name' --output tsv)
+          if grep -Fqx -- "$APP_NAME" <<< "$existing_web_apps"; then
             django_secret_key=$(az webapp config appsettings list \
               --resource-group "$APP_RESOURCE_GROUP" --name "$APP_NAME" \
               --query "[?name=='DJANGO_SECRET_KEY'].value | [0]" --output tsv)

@@ -55,8 +55,8 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
     az.write_text(
         "#!/bin/bash\n"
         'printf "%s\\n" "$*" >> "$AZ_CALLS"\n'
-        'if [[ "$1 $2" == "webapp show" ]]; then\n'
-        '  [[ "$APP_EXISTS" == "yes" ]]\n'
+        'if [[ "$1 $2" == "webapp list" ]]; then\n'
+        '  if [[ "$APP_EXISTS" == "yes" ]]; then printf "%s\\n" "$APP_NAME"; fi\n'
         'elif [[ "$1 $2" == "webapp config" ]]; then\n'
         '  printf "%s" "$EXISTING_KEY"\n'
         'elif [[ "$1 $2" == "deployment group" ]]; then\n'
@@ -100,12 +100,16 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
         line for line in calls.read_text().splitlines() if line.startswith("deployment")
     )
     if app_exists:
+        signing_key = existing_key
         assert f"djangoSecretKey={existing_key}" in deployed
         assert f"::add-mask::{existing_key}" in result.stdout
     else:
         generated_key = deployed.split("djangoSecretKey=", 1)[1].split()[0]
         assert len(generated_key) >= 32
         assert f"::add-mask::{generated_key}" in result.stdout
+        signing_key = generated_key
+    assert signing_key not in github_env.read_text()
+    assert signing_key not in summary.read_text()
     assert "APP_URL=https://app.example.test" in github_env.read_text()
 
 
