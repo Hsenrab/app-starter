@@ -65,7 +65,7 @@ def test_app_infrastructure_contract():
     assert settings["POSTGRES_HOST"] == "[parameters('postgresHost')]"
     assert settings["POSTGRES_DB"] == "[parameters('databaseName')]"
     assert "format('{0}-id'" in settings["POSTGRES_USER"]
-    assert settings["AZURE_CLIENT_ID"].endswith("clientId")
+    assert settings["AZURE_CLIENT_ID"].endswith(".clientId]")
     assert settings["DJANGO_SETTINGS_MODULE"] == "config.settings"
     assert settings["APPLICATIONINSIGHTS_CONNECTION_STRING"] == (
         "[parameters('applicationInsightsConnectionString')]"
