@@ -85,6 +85,10 @@ def test_azure_database_options_and_token_refresh(monkeypatch):
 def test_azure_database_credential_uses_configured_client_id(monkeypatch):
     original_credential = base.credential
     original_factory = base.ManagedIdentityCredential
+    original_wrapper = base.DatabaseWrapper
+    monkeypatch.setattr(base, "credential", original_credential)
+    monkeypatch.setattr(base, "ManagedIdentityCredential", original_factory)
+    monkeypatch.setattr(base, "DatabaseWrapper", original_wrapper)
     credential_factory = Mock()
     monkeypatch.setenv("AZURE_CLIENT_ID", "test-managed-identity-client-id")
     monkeypatch.setattr("azure.identity.ManagedIdentityCredential", credential_factory)
@@ -94,8 +98,6 @@ def test_azure_database_credential_uses_configured_client_id(monkeypatch):
     credential_factory.assert_called_once_with(
         client_id="test-managed-identity-client-id"
     )
-    monkeypatch.setattr(base, "ManagedIdentityCredential", original_factory)
-    monkeypatch.setattr(base, "credential", original_credential)
 
 
 @pytest.mark.parametrize(
