@@ -34,6 +34,79 @@ def test_deploy_only_runs_from_release_tags_in_production():
     )
     assert '"$APP_URL/healthz"' in liveness["run"]
     assert '"$status" == "200"' in liveness["run"]
+    deploy = next(
+        step for step in job["steps"] if step.get("name") == "Deploy app infrastructure"
+    )
+    assert "DJANGO_SECRET_KEY_REFERENCE" not in str(job)
+    assert "add-mask" in deploy["run"]
+    assert "openssl rand -base64 48" in deploy["run"]
+    assert 'djangoSecretKey="$django_secret_key"' in deploy["run"]
+
+
+@pytest.mark.parametrize(
+    ("app_exists", "existing_key"),
+    [(True, "kept-existing-signing-key"), (False, "")],
+)
+def test_infrastructure_deploy_preserves_or_generates_signing_key(
+    tmp_path, app_exists, existing_key
+):
+    az = tmp_path / "az"
+    calls = tmp_path / "az-calls"
+    az.write_text(
+        "#!/bin/bash\n"
+        'printf "%s\\n" "$*" >> "$AZ_CALLS"\n'
+        'if [[ "$1 $2" == "webapp show" ]]; then\n'
+        '  [[ "$APP_EXISTS" == "yes" ]]\n'
+        'elif [[ "$1 $2" == "webapp config" ]]; then\n'
+        '  printf "%s" "$EXISTING_KEY"\n'
+        'elif [[ "$1 $2" == "deployment group" ]]; then\n'
+        "  printf 'https://app.example.test\\n'\n"
+        "fi\n"
+    )
+    az.chmod(0o755)
+    summary = tmp_path / "summary"
+    github_env = tmp_path / "github-env"
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "AZ_CALLS": str(calls),
+        "APP_EXISTS": "yes" if app_exists else "no",
+        "EXISTING_KEY": existing_key,
+        "APP_RESOURCE_GROUP": "app-rg",
+        "APP_NAME": "app",
+        "PLAN_RESOURCE_ID": "/subscriptions/test/plan",
+        "POSTGRES_HOST": "db.example.test",
+        "DATABASE_NAME": "app_db",
+        "APPLICATIONINSIGHTS_CONNECTION_STRING": "InstrumentationKey=test",
+        "APP_LOCATION": "swedencentral",
+        "GITHUB_ENV": str(github_env),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    script = next(
+        step["run"]
+        for step in deploy_workflow()["jobs"]["deploy"]["steps"]
+        if step.get("name") == "Deploy app infrastructure"
+    )
+    result = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    deployed = next(
+        line for line in calls.read_text().splitlines() if line.startswith("deployment")
+    )
+    if app_exists:
+        assert f"djangoSecretKey={existing_key}" in deployed
+        assert f"::add-mask::{existing_key}" in result.stdout
+    else:
+        generated_key = deployed.split("djangoSecretKey=", 1)[1].split()[0]
+        assert len(generated_key) >= 32
+        assert f"::add-mask::{generated_key}" in result.stdout
+    assert "APP_URL=https://app.example.test" in github_env.read_text()
 
 
 @pytest.mark.parametrize(

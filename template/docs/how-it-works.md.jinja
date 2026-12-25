@@ -71,10 +71,13 @@ group, tagged `app=<app name>`, on the existing shared plan (`planResourceId`).
 `appName` (the web app and database identity name), `postgresHost`, `databaseName`
 and the shared `applicationInsightsConnectionString`.
 
-The secure `djangoSecretKey` parameter supplies Django's signing key. Keep it
-in Azure, not in source, parameter files or GitHub secrets; supply the same key
-on every redeploy because app settings are replaced. Rotating it ends sessions.
-Azure's `WEBSITE_SITE_NAME` selects managed-identity PostgreSQL access, using
+The secure `djangoSecretKey` parameter supplies Django's signing key. The deploy
+keeps the key in the web app's `DJANGO_SECRET_KEY` setting across redeploys, or
+creates a random key on the first deploy; it masks the key in logs and does not
+store it in GitHub. Rotating it ends sessions. The web app uses the existing
+user-assigned `<app>-id` identity for PostgreSQL, with its client ID in
+`AZURE_CLIENT_ID` and identity name in `POSTGRES_USER`. Azure's
+`WEBSITE_SITE_NAME` selects managed-identity PostgreSQL access, using
 `POSTGRES_HOST`, `POSTGRES_DB` and `POSTGRES_USER`, TLS, and an Entra token renewed
 by Azure Identity before expiry when opening connections. Local development
 still uses the existing PostgreSQL settings and password.
@@ -113,14 +116,11 @@ variables (not secrets):
 | `APP_RESOURCE_GROUP`, `APP_NAME` | App resource group and web app name |
 | `PLAN_RESOURCE_ID`, `POSTGRES_HOST`, `DATABASE_NAME` | Shared plan ID, PostgreSQL hostname and app database |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Application Insights connection string |
-| `DJANGO_SECRET_KEY_REFERENCE` | App Service Key Vault reference, `@Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/<name>/<version>)` |
 | `APP_LOCATION` | Optional region; defaults to `swedencentral` and must match the shared plan |
 
-Store the Django signing key in Azure Key Vault, grant the web app's managed
-identity permission to read it, and keep the reference stable across redeploys.
-Create the web app identity and database login and allow its outbound IPs
-through the PostgreSQL firewall before the first release. No deploy runs in
-checks or in the starter's CI.
+Create the web app's user-assigned identity and database login and allow its
+outbound IPs through the PostgreSQL firewall before the first release. No deploy
+runs in checks or in the starter's CI.
 
 ## HOW-06 Setting up the dev container
 
