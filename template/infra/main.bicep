@@ -31,7 +31,7 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
       linuxFxVersion: 'PYTHON|3.13'
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
-      appCommandLine: 'python manage.py migrate --noinput && gunicorn config.wsgi:application --bind=0.0.0.0:8000'
+      appCommandLine: 'python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind=0.0.0.0:8000'
       appSettings: [
         {
           name: 'POSTGRES_HOST'
