@@ -44,8 +44,8 @@ def test_deploy_only_runs_from_release_tags_in_production():
     assert "mask_value=${mask_value//$'\\r'/'%0D'}" in deploy["run"]
     assert "mask_value=${mask_value//$'\\n'/'%0A'}" in deploy["run"]
     assert "openssl rand -base64 48" in deploy["run"]
-    assert "json.dumps(sys.argv[1])" in deploy["run"]
-    assert 'djangoSecretKey="$django_secret_key_parameter"' in deploy["run"]
+    assert '"djangoSecretKey": {"value": sys.argv[1]}' in deploy["run"]
+    assert '"$django_secret_key_parameter"' in deploy["run"]
 
 
 @pytest.mark.parametrize(
@@ -71,12 +71,18 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
         'elif [[ "$1 $2" == "webapp config" ]]; then\n'
         '  printf "%s" "$EXISTING_KEY"\n'
         'elif [[ "$1 $2" == "deployment group" ]]; then\n'
+        "  for ((i = 1; i <= $#; i++)); do\n"
+        '    if [[ "${!i}" == \\{* ]]; then\n'
+        '      printf "%s" "${!i}" > "$AZ_PARAMETERS_CAPTURE"\n'
+        "    fi\n"
+        "  done\n"
         "  printf 'https://app.example.test\\n'\n"
         "fi\n"
     )
     az.chmod(0o755)
     summary = tmp_path / "summary"
     github_env = tmp_path / "github-env"
+    parameters_capture = tmp_path / "parameters"
     env = {
         **os.environ,
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
@@ -92,6 +98,7 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
         "APP_LOCATION": "swedencentral",
         "GITHUB_ENV": str(github_env),
         "GITHUB_STEP_SUMMARY": str(summary),
+        "AZ_PARAMETERS_CAPTURE": str(parameters_capture),
     }
     script = next(
         step["run"]
@@ -107,17 +114,14 @@ def test_infrastructure_deploy_preserves_or_generates_signing_key(
     )
 
     assert result.returncode == 0, result.stderr
-    deployed_key = next(
-        line.partition("=")[2]
-        for line in calls.read_text().splitlines()
-        if line.startswith("djangoSecretKey=")
-    )
+    parameters = json.loads(parameters_capture.read_text())
+    assert set(parameters) == {"djangoSecretKey"}
     if app_exists and existing_key not in ("", "None"):
         signing_key = existing_key
     else:
-        signing_key = json.loads(deployed_key)
+        signing_key = parameters["djangoSecretKey"]["value"]
         assert len(signing_key) >= 32
-    assert json.loads(deployed_key) == signing_key
+    assert parameters["djangoSecretKey"]["value"] == signing_key
     masked_key = (
         signing_key.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     )
