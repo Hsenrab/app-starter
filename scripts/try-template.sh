@@ -482,9 +482,21 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
   cd "$tmp/app"
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
   bash scripts/check-all
+  pytest --require-area -m starter_only
+  cat > tests/shared/test_starter_only_check.py <<'EOF'
+import pytest
+
+pytestmark = [pytest.mark.area_checks, pytest.mark.starter_only]
+
+
+def test_app_checks_skip_starter_only():
+    assert False
+EOF
+  bash scripts/check
   find . -path ./.git -prune -o -type f -exec chmod a+x {} +
   bash scripts/check-all
   find . -path ./.git -prune -o -type f -exec chmod a-x {} +
+  rm tests/shared/test_starter_only_check.py
 )
 
 printf '#!/usr/bin/env python\n' > "$tmp/shebang.py"
