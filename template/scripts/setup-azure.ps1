@@ -14,6 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $group = "$App-rg"
 $sharedGroup = "$SharedPrefix-shared-rg"
+if ($group -ieq $sharedGroup) { throw 'The app resource group must differ from the shared resource group.' }
 $identity = "$App-id"
 $appRegistration = "$App-github-deploy"
 $subject = "repo:$($Repo):environment:production"
@@ -85,6 +86,19 @@ $insights = Read-Az @('monitor', 'app-insights', 'component', 'show', '--resourc
 if (-not $insights.connectionString) { throw 'Shared Application Insights connection string is missing.' }
 $groupId = "/subscriptions/$($account.id)/resourceGroups/$group"
 $planRole = "$SharedPrefix-plan-join"
+$sharedGroupId = "/subscriptions/$($account.id)/resourceGroups/$sharedGroup"
+$definitions = @(Read-Az @('role', 'definition', 'list', '--name', $planRole, '--scope', $sharedGroupId))
+if ($definitions.Count -gt 1) { throw "More than one role is named $planRole." }
+if ($definitions.Count -eq 1) {
+    $definition = $definitions[0]
+    $actions = @($definition.permissions | ForEach-Object { $_.actions } | Sort-Object)
+    if ($definition.roleType -ne 'CustomRole' -or
+        ($actions -join ',') -cne 'Microsoft.Web/serverfarms/join/action,Microsoft.Web/serverfarms/read' -or
+        @($definition.permissions | ForEach-Object { $_.notActions; $_.dataActions; $_.notDataActions } | Where-Object { $_ }).Count -ne 0 -or
+        @($definition.assignableScopes).Count -ne 1 -or $definition.assignableScopes[0] -ine $sharedGroupId) {
+        throw "The existing $planRole role differs from the required plan-join role."
+    }
+}
 
 $apps = @(Read-Az @('ad', 'app', 'list', '--display-name', $appRegistration))
 $apps = @($apps | Where-Object { $_.displayName -ceq $appRegistration })
@@ -112,6 +126,12 @@ if ($apps.Count -eq 1) {
             @($existingPrincipal.keyCredentials | Where-Object { $null -ne $_ }).Count -gt 0) {
             throw 'The deploy service principal has stored credentials; remove them before continuing.'
         }
+        foreach ($relationship in @('transitiveMemberOf', 'appRoleAssignments', 'oauth2PermissionGrants')) {
+            $grants = Read-Az @('rest', '--method', 'get', '--url', "https://graph.microsoft.com/v1.0/servicePrincipals/$($existingPrincipal.id)/$relationship")
+            if ($null -eq $grants -or $null -eq $grants.value -or @($grants.value).Count -gt 0 -or $grants.'@odata.nextLink') {
+                throw "The deploy service principal has unexpected $relationship or they cannot be verified."
+            }
+        }
         $allowedIds = @()
         foreach ($expected in @(
             @{ role = 'Contributor'; scope = $groupId },
@@ -121,6 +141,7 @@ if ($apps.Count -eq 1) {
             $allowedIds += @($assignments | Where-Object { $_.scope -ieq $expected.scope -and $_.roleDefinitionName -eq $expected.role } | ForEach-Object { $_.id })
         }
         $assignments = @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--all'))
+        $assignments += @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--scope', "/subscriptions/$($account.id)", '--include-inherited'))
         if (@($assignments | Where-Object { $_.id -notin $allowedIds }).Count -gt 0) {
             throw 'The deploy service principal has other role assignments; remove them before continuing.'
         }
@@ -156,7 +177,7 @@ if ($existingGroup.Count -eq 0) {
     Write-Az @('group', 'create', '--name', $group, '--location', $plan[0].location, '--tags', "app=$App")
     Write-Host "Created resource group $group."
 } else {
-    if ($existingGroup[0].location -ine $plan[0].location) { throw "$group is not in the shared plan's region." }
+    if (($existingGroup[0].location -replace '\s', '') -ine ($plan[0].location -replace '\s', '')) { throw "$group is not in the shared plan's region." }
     if ($existingGroup[0].tags.app -cne $App) {
         Write-Az @('tag', 'update', '--resource-id', $existingGroup[0].id, '--operation', 'merge', '--tags', "app=$App")
         Write-Host "Tagged resource group $group."
@@ -198,19 +219,7 @@ if ($principals.Count -eq 0) {
     $principal = $principals[0]
 }
 if (-not $principal.id) { throw 'The deploy service principal has no object ID.' }
-$sharedGroupId = "/subscriptions/$($account.id)/resourceGroups/$sharedGroup"
-$definitions = @(Read-Az @('role', 'definition', 'list', '--name', $planRole, '--scope', $sharedGroupId))
-if ($definitions.Count -gt 1) { throw "More than one role is named $planRole." }
-if ($definitions.Count -eq 1) {
-    $definition = $definitions[0]
-    $actions = @($definition.permissions | ForEach-Object { $_.actions } | Sort-Object)
-    if ($definition.roleType -ne 'CustomRole' -or
-        ($actions -join ',') -cne 'Microsoft.Web/serverfarms/join/action,Microsoft.Web/serverfarms/read' -or
-        @($definition.permissions | ForEach-Object { $_.notActions; $_.dataActions; $_.notDataActions } | Where-Object { $_ }).Count -ne 0 -or
-        @($definition.assignableScopes).Count -ne 1 -or $definition.assignableScopes[0] -ine $sharedGroupId) {
-        throw "The existing $planRole role differs from the required plan-join role."
-    }
-} else {
+if ($definitions.Count -eq 0) {
     $file = [System.IO.Path]::GetTempFileName()
     try {
         $roleDefinition = @{
