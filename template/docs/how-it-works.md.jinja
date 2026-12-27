@@ -101,7 +101,25 @@ tag, app URL and UTC run start time; use that time if restoring an automatic
 PostgreSQL backup.
 Redeploying code alone does not undo database migrations.
 
-Configure the GitHub `production` environment to allow **only tags `v*`**,
+In Windows PowerShell 5.1, sign in with `az login` and `gh auth login`, select
+the Azure subscription, and preview the first part of the one-time setup:
+
+```powershell
+.\scripts\setup-azure.ps1 -App myapp -Repo OWNER/REPO -SharedPrefix myapps
+.\scripts\setup-azure.ps1 -App myapp -Repo OWNER/REPO -SharedPrefix myapps -Apply
+```
+
+Use the prefix from the shared infrastructure deployment. The signed-in Azure
+user needs permission to create the app registration and service principal,
+resources and role assignments; the GitHub user needs repository administration
+access. The script creates the app resource group and identity, configures the
+deploy registration and the `production` environment and variables, and
+assigns Contributor on the app group and Website Contributor on the shared
+plan. The database name is the app name with hyphens replaced by underscores.
+The preview makes no Azure or GitHub calls. Existing registrations with other
+federated credentials or stored credentials must be corrected before applying.
+
+The GitHub `production` environment allows **only tags `v*`**,
 not branches or pull requests, and restrict release-tag creation to Hannah.
 The Azure federated credential must trust only this repository's `production`
 environment. These protections are essential because the credential trusts the

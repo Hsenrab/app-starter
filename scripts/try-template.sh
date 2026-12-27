@@ -75,6 +75,8 @@ print("Shared PostgreSQL Azure-services firewall rule is configured")
 PY
 # area: checks
 if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -File "$root/.github/scripts/test-setup-azure.ps1" \
+    -Script "$root/template/scripts/setup-azure.ps1"
   SHARED_INFRA_SCRIPT="$root/shared-infra/deploy.ps1" pwsh -NoProfile -Command '
     function az { throw "Dry run must not call Azure" }
     $output = & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com 6>&1 | Out-String
