@@ -8,9 +8,6 @@ $global:answer = 'yes'
 $global:failCommand = ''
 $global:badCredential = $false
 $global:storedCredential = $false
-$global:unsafeRelationship = ''
-$global:badPlanRole = $false
-$global:inheritedRole = $false
 $global:state = @{
     environment = $false
     policies = @()
@@ -18,6 +15,7 @@ $global:state = @{
     group = $false
     identity = $false
     app = $false
+    appNotes = ''
     credential = $false
     principal = $false
     planRole = $false
@@ -39,8 +37,7 @@ function az {
         'ad app' {
             switch ($args[2]) {
                 'list' { if ($global:state.app) { @(@{ displayName = 'testapp-github-deploy'; appId = 'client' }) } else { @() } }
-                'show' { @{ appId = 'client'; passwordCredentials = @(); keyCredentials = @() } }
-                'create' { $global:state.app = $true; $global:changes += 'app'; @{ appId = 'client' } }
+                'show' { @{ appId = 'client'; notes = $global:state.appNotes; passwordCredentials = @(); keyCredentials = @() } }
                 'federated-credential' {
                     if ($args[3] -eq 'list') {
                         if ($global:state.credential) {
@@ -71,20 +68,19 @@ function az {
             else { $global:state.principal = $true; $global:changes += 'principal'; @{ id = 'principal' } }
         }
         'rest --method' {
-            $url = $args[([array]::IndexOf($args, '--url') + 1)]
-            $relationship = ($url -split '/')[-1]
-            $values = @()
-            if ($relationship -eq $global:unsafeRelationship) { $values = @(@{ id = 'unexpected' }) }
-            $result = @{ value = $values }
-            if ($global:unsafeRelationship -eq 'incomplete') { $result['@odata.nextLink'] = 'next-page' }
-            $result
+            if ($args[2] -ne 'post' -or $args[([array]::IndexOf($args, '--url') + 1)] -ne 'https://graph.microsoft.com/v1.0/applications') { throw 'Unexpected Graph request' }
+            $path = $args[([array]::IndexOf($args, '--body') + 1)].Substring(1)
+            $body = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+            if ($body.displayName -cne 'testapp-github-deploy' -or $body.signInAudience -cne 'AzureADMyOrg' -or $body.notes -cne 'app-starter setup-azure: owner/repo') { throw 'Wrong app registration' }
+            $global:state.app = $true
+            $global:state.appNotes = $body.notes
+            $global:changes += 'app'
+            @{ appId = 'client' }
         }
         'role assignment' {
             $scope = if ($args -contains '--scope') { $args[([array]::IndexOf($args, '--scope') + 1)] } else { '' }
             if ($args[2] -eq 'list') {
-                if ($args -contains '--include-inherited' -and $global:inheritedRole) { @(@{ id = '/management/owner'; roleDefinitionName = 'Owner'; scope = '/management' }) }
-                elseif ($args -contains '--all') { @($global:state.roles) }
-                else { @($global:state.roles | Where-Object { $_.scope -eq $scope }) }
+                @($global:state.roles | Where-Object { $_.scope -eq $scope })
             }
             else {
                 $role = $args[([array]::IndexOf($args, '--role') + 1)]
@@ -96,9 +92,7 @@ function az {
         'role definition' {
             if ($args[2] -eq 'list') {
                 if ($global:state.planRole) {
-                    $actions = @('Microsoft.Web/serverfarms/read', 'Microsoft.Web/serverfarms/join/action')
-                    if ($global:badPlanRole) { $actions += 'Microsoft.Web/serverfarms/write' }
-                    @(@{ roleType = 'CustomRole'; permissions = @(@{ actions = $actions; notActions = @(); dataActions = @(); notDataActions = @() }); assignableScopes = @('/subscriptions/subscription/resourceGroups/shared-shared-rg') })
+                    @(@{ roleName = 'shared-plan-join' })
                 } else { @() }
             } else {
                 $body = Get-Content -Raw -LiteralPath $args[([array]::IndexOf($args, '--role-definition') + 1)] | ConvertFrom-Json
@@ -165,9 +159,25 @@ try {
 }
 if ($global:changes.Count -ne 0) { throw 'Cancellation changed resources' }
 $global:answer = 'yes'
+$global:state.app = $true
+foreach ($notes in @('', 'app-starter setup-azure: other/repo')) {
+    $global:state.appNotes = $notes
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'Unowned app registration was accepted'
+    } catch {
+        if ($_ -notmatch 'delete it or choose another name') { throw }
+    }
+    if ($global:changes.Count -ne 0) { throw 'Unowned app registration changed resources' }
+}
+$global:state.app = $false
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:state.variables.Count -ne 10 -or $global:state.variables.DATABASE_NAME -ne 'testapp') { throw 'Missing deployment variables' }
 if ($global:state.roles.Count -ne 2 -or $global:state.policies.Count -ne 1) { throw 'Wrong roles or policies' }
+if (@($global:state.roles | Where-Object {
+    ($_.roleDefinitionName -eq 'Contributor' -and $_.scope -eq '/subscriptions/subscription/resourceGroups/testapp-rg') -or
+    ($_.roleDefinitionName -eq 'shared-plan-join' -and $_.scope -eq '/plan')
+}).Count -ne 2) { throw 'Wrong role scopes' }
 $global:changes = @()
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:changes.Count -ne 0) { throw "Second run changed resources: $($global:changes -join ', ')" }
@@ -192,61 +202,6 @@ try {
     if ($_ -notmatch 'stored credentials') { throw }
 }
 $global:storedCredential = $false
-foreach ($relationship in @('transitiveMemberOf', 'appRoleAssignments', 'oauth2PermissionGrants')) {
-    $global:unsafeRelationship = $relationship
-    try {
-        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-        throw "Unexpected $relationship was accepted"
-    } catch {
-        if ($_ -notmatch "unexpected $relationship") { throw }
-    }
-}
-$global:unsafeRelationship = 'incomplete'
-try {
-    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-    throw 'Incomplete Graph result was accepted'
-} catch {
-    if ($_ -notmatch 'cannot be verified') { throw }
-}
-$global:unsafeRelationship = ''
-$global:failCommand = 'rest --method'
-try {
-    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-    throw 'Graph failure was accepted'
-} catch {
-    if ($_ -notmatch 'Azure command failed') { throw }
-}
-$global:failCommand = ''
-$global:inheritedRole = $true
-try {
-    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-    throw 'Inherited role assignment was accepted'
-} catch {
-    if ($_ -notmatch 'other role assignments') { throw }
-}
-$global:inheritedRole = $false
-$global:badPlanRole = $true
-$global:state.credential = $false
-$global:state.environment = $false
-try {
-    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-    throw 'Unsafe plan role was accepted'
-} catch {
-    if ($_ -notmatch 'differs from the required') { throw }
-}
-if ($global:changes.Count -ne 0 -or $global:state.credential -or $global:state.environment) { throw 'Unsafe plan role enabled federation or changed resources' }
-$global:badPlanRole = $false
-$global:state.credential = $true
-$global:state.environment = $true
-$global:state.roles += @{ id = '/other/owner'; roleDefinitionName = 'Owner'; scope = '/other' }
-try {
-    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-    throw 'Additional role assignment was accepted'
-} catch {
-    if ($_ -notmatch 'other role assignments') { throw }
-}
-if ($global:changes.Count -ne 0) { throw 'Unexpected principal privileges changed resources' }
-$global:state.roles = @($global:state.roles | Where-Object { $_.id -ne '/other/owner' })
 $global:failCommand = 'account show'
 try {
     & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply

@@ -111,18 +111,18 @@ the Azure subscription, and preview the first part of the one-time setup:
 
 Use the prefix from the shared infrastructure deployment. The signed-in Azure
 user needs permission to create the app registration and service principal,
-resources, a custom role in the shared group and role assignments, plus Microsoft
-Graph directory read permission to check an existing deploy principal; the
+resources, a custom role in the shared group and role assignments; the
 GitHub user needs repository administration access. Confirm the subscription shown by
 the script before it changes anything. The script creates the app resource group and identity, configures the
 deploy registration and the `production` environment and variables, and
 assigns Contributor on the app group and a custom read-and-join role on the
 shared plan. The database name is the app name with hyphens replaced by underscores.
-The preview makes no Azure or GitHub calls. Existing registrations with other
-federated credentials, stored credentials, group or directory role memberships,
-Graph permission grants, or additional role assignments in the selected
-subscription and its parent scopes must be corrected before applying. An
-existing plan-join role must match the required permissions.
+The preview makes no Azure or GitHub calls. The registration is marked with
+`app-starter setup-azure: OWNER/REPO` in its notes. An existing registration
+without the matching marker must be deleted, or another app name chosen, before
+applying. Existing registrations with other federated credentials or stored
+credentials must be corrected before applying. The script does not audit wider
+permissions or existing plan-join role definitions.
 
 The GitHub `production` environment allows **only tags `v*`**,
 not branches or pull requests; restrict release-tag creation to Hannah.

@@ -17,6 +17,7 @@ $sharedGroup = "$SharedPrefix-shared-rg"
 if ($group -ieq $sharedGroup) { throw 'The app resource group must differ from the shared resource group.' }
 $identity = "$App-id"
 $appRegistration = "$App-github-deploy"
+$registrationMarker = "app-starter setup-azure: $Repo"
 $subject = "repo:$($Repo):environment:production"
 $environmentApi = "repos/$Repo/environments/production"
 
@@ -89,22 +90,15 @@ $planRole = "$SharedPrefix-plan-join"
 $sharedGroupId = "/subscriptions/$($account.id)/resourceGroups/$sharedGroup"
 $definitions = @(Read-Az @('role', 'definition', 'list', '--name', $planRole, '--scope', $sharedGroupId))
 if ($definitions.Count -gt 1) { throw "More than one role is named $planRole." }
-if ($definitions.Count -eq 1) {
-    $definition = $definitions[0]
-    $actions = @($definition.permissions | ForEach-Object { $_.actions } | Sort-Object)
-    if ($definition.roleType -ne 'CustomRole' -or
-        ($actions -join ',') -cne 'Microsoft.Web/serverfarms/join/action,Microsoft.Web/serverfarms/read' -or
-        @($definition.permissions | ForEach-Object { $_.notActions; $_.dataActions; $_.notDataActions } | Where-Object { $_ }).Count -ne 0 -or
-        @($definition.assignableScopes).Count -ne 1 -or $definition.assignableScopes[0] -ine $sharedGroupId) {
-        throw "The existing $planRole role differs from the required plan-join role."
-    }
-}
 
 $apps = @(Read-Az @('ad', 'app', 'list', '--display-name', $appRegistration))
 $apps = @($apps | Where-Object { $_.displayName -ceq $appRegistration })
 if ($apps.Count -gt 1) { throw "More than one application is named $appRegistration; resolve this before continuing." }
 if ($apps.Count -eq 1) {
     $registration = Read-Az @('ad', 'app', 'show', '--id', $apps[0].appId)
+    if ($registration.notes -cne $registrationMarker) {
+        throw "$appRegistration was not created by this setup for $Repo; delete it or choose another name."
+    }
     if (@($registration.passwordCredentials | Where-Object { $null -ne $_ }).Count -gt 0 -or
         @($registration.keyCredentials | Where-Object { $null -ne $_ }).Count -gt 0) {
         throw "$appRegistration has stored credentials; remove them before continuing."
@@ -125,25 +119,6 @@ if ($apps.Count -eq 1) {
         if (@($existingPrincipal.passwordCredentials | Where-Object { $null -ne $_ }).Count -gt 0 -or
             @($existingPrincipal.keyCredentials | Where-Object { $null -ne $_ }).Count -gt 0) {
             throw 'The deploy service principal has stored credentials; remove them before continuing.'
-        }
-        foreach ($relationship in @('transitiveMemberOf', 'appRoleAssignments', 'oauth2PermissionGrants')) {
-            $grants = Read-Az @('rest', '--method', 'get', '--url', "https://graph.microsoft.com/v1.0/servicePrincipals/$($existingPrincipal.id)/$relationship")
-            if ($null -eq $grants -or $null -eq $grants.value -or @($grants.value).Count -gt 0 -or $grants.'@odata.nextLink') {
-                throw "The deploy service principal has unexpected $relationship or they cannot be verified."
-            }
-        }
-        $allowedIds = @()
-        foreach ($expected in @(
-            @{ role = 'Contributor'; scope = $groupId },
-            @{ role = $planRole; scope = $plan[0].id }
-        )) {
-            $assignments = @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--scope', $expected.scope))
-            $allowedIds += @($assignments | Where-Object { $_.scope -ieq $expected.scope -and $_.roleDefinitionName -eq $expected.role } | ForEach-Object { $_.id })
-        }
-        $assignments = @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--all'))
-        $assignments += @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--scope', "/subscriptions/$($account.id)", '--include-inherited'))
-        if (@($assignments | Where-Object { $_.id -notin $allowedIds }).Count -gt 0) {
-            throw 'The deploy service principal has other role assignments; remove them before continuing.'
         }
     }
 }
@@ -190,7 +165,14 @@ if (@($identities | Where-Object { $_.name -ieq $identity }).Count -eq 0) {
 }
 
 if ($apps.Count -eq 0) {
-    $registration = Read-Az @('ad', 'app', 'create', '--display-name', $appRegistration, '--sign-in-audience', 'AzureADMyOrg')
+    $file = [System.IO.Path]::GetTempFileName()
+    try {
+        $body = @{ displayName = $appRegistration; signInAudience = 'AzureADMyOrg'; notes = $registrationMarker }
+        [System.IO.File]::WriteAllText($file, ($body | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
+        $registration = Read-Az @('rest', '--method', 'post', '--url', 'https://graph.microsoft.com/v1.0/applications', '--body', "@$file")
+    } finally {
+        Remove-Item -LiteralPath $file -Force
+    }
     $credentials = @()
     Write-Host "Created app registration $appRegistration."
 }
