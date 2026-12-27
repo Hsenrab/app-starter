@@ -36,6 +36,9 @@ shared plan, with managed-identity PostgreSQL settings. Both checks validate
 Bicep offline; no Azure sign-in or resource creation runs in CI. App setup is a
 separate step. Generated apps deploy release tags through their production
 environment; checks never deploy to Azure.
+The starter-owned Windows PowerShell setup script previews by default and
+prepares the app identity, deploy sign-in, permissions and production
+environment when run with `-Apply`. Database setup remains a separate step.
 
 ## HOW-04 Repository setup
 
