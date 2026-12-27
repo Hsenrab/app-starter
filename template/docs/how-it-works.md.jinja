@@ -118,7 +118,8 @@ deploy registration and the `production` environment and variables, and
 assigns Contributor on the app group and a custom read-and-join role on the
 shared plan. The database name is the app name with hyphens replaced by underscores.
 The preview makes no Azure or GitHub calls. Existing registrations with other
-federated credentials or stored credentials must be corrected before applying.
+federated credentials, stored credentials or additional role assignments in the
+selected subscription must be corrected before applying.
 
 The GitHub `production` environment allows **only tags `v*`**,
 not branches or pull requests; restrict release-tag creation to Hannah.

@@ -83,6 +83,8 @@ $server = @($servers | Where-Object { $_.name -clike "$SharedPrefix-pg-*" })
 if ($server.Count -ne 1 -or -not $server[0].fullyQualifiedDomainName) { throw 'Expected exactly one shared PostgreSQL server.' }
 $insights = Read-Az @('monitor', 'app-insights', 'component', 'show', '--resource-group', $sharedGroup, '--app', "$SharedPrefix-insights")
 if (-not $insights.connectionString) { throw 'Shared Application Insights connection string is missing.' }
+$groupId = "/subscriptions/$($account.id)/resourceGroups/$group"
+$planRole = "$SharedPrefix-plan-join"
 
 $apps = @(Read-Az @('ad', 'app', 'list', '--display-name', $appRegistration))
 $apps = @($apps | Where-Object { $_.displayName -ceq $appRegistration })
@@ -105,9 +107,22 @@ if ($apps.Count -eq 1) {
     if ($existingPrincipals.Count -gt 1) { throw 'More than one service principal exists for the app registration.' }
     if ($existingPrincipals.Count -eq 1) {
         $existingPrincipal = Read-Az @('ad', 'sp', 'show', '--id', $existingPrincipals[0].id)
+        if (-not $existingPrincipal.id) { throw 'The deploy service principal has no object ID.' }
         if (@($existingPrincipal.passwordCredentials | Where-Object { $null -ne $_ }).Count -gt 0 -or
             @($existingPrincipal.keyCredentials | Where-Object { $null -ne $_ }).Count -gt 0) {
             throw 'The deploy service principal has stored credentials; remove them before continuing.'
+        }
+        $allowedIds = @()
+        foreach ($expected in @(
+            @{ role = 'Contributor'; scope = $groupId },
+            @{ role = $planRole; scope = $plan[0].id }
+        )) {
+            $assignments = @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--scope', $expected.scope))
+            $allowedIds += @($assignments | Where-Object { $_.scope -ieq $expected.scope -and $_.roleDefinitionName -eq $expected.role } | ForEach-Object { $_.id })
+        }
+        $assignments = @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $existingPrincipal.id, '--all'))
+        if (@($assignments | Where-Object { $_.id -notin $allowedIds }).Count -gt 0) {
+            throw 'The deploy service principal has other role assignments; remove them before continuing.'
         }
     }
 }
@@ -147,7 +162,6 @@ if ($existingGroup.Count -eq 0) {
         Write-Host "Tagged resource group $group."
     }
 }
-$groupId = "/subscriptions/$($account.id)/resourceGroups/$group"
 $identities = @(Read-Az @('identity', 'list', '--resource-group', $group))
 if (@($identities | Where-Object { $_.name -ieq $identity }).Count -eq 0) {
     Write-Az @('identity', 'create', '--resource-group', $group, '--name', $identity)
@@ -185,7 +199,6 @@ if ($principals.Count -eq 0) {
 }
 if (-not $principal.id) { throw 'The deploy service principal has no object ID.' }
 $sharedGroupId = "/subscriptions/$($account.id)/resourceGroups/$sharedGroup"
-$planRole = "$SharedPrefix-plan-join"
 $definitions = @(Read-Az @('role', 'definition', 'list', '--name', $planRole, '--scope', $sharedGroupId))
 if ($definitions.Count -gt 1) { throw "More than one role is named $planRole." }
 if ($definitions.Count -eq 1) {

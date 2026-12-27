@@ -7,6 +7,7 @@ $global:calls = 0
 $global:answer = 'yes'
 $global:failCommand = ''
 $global:badCredential = $false
+$global:storedCredential = $false
 $global:state = @{
     environment = $false
     policies = @()
@@ -60,15 +61,21 @@ function az {
         'identity create' { $global:state.identity = $true; $global:changes += 'identity'; @{} }
         'ad sp' {
             if ($args[2] -eq 'list') { if ($global:state.principal) { @(@{ id = 'principal' }) } else { @() } }
-            elseif ($args[2] -eq 'show') { @{ id = 'principal'; passwordCredentials = @(); keyCredentials = @() } }
+            elseif ($args[2] -eq 'show') {
+                $passwords = if ($global:storedCredential) { @(@{ keyId = 'unexpected' }) } else { @() }
+                @{ id = 'principal'; passwordCredentials = $passwords; keyCredentials = @() }
+            }
             else { $global:state.principal = $true; $global:changes += 'principal'; @{ id = 'principal' } }
         }
         'role assignment' {
-            $scope = $args[([array]::IndexOf($args, '--scope') + 1)]
-            if ($args[2] -eq 'list') { @($global:state.roles | Where-Object { $_.scope -eq $scope }) }
+            $scope = if ($args -contains '--scope') { $args[([array]::IndexOf($args, '--scope') + 1)] } else { '' }
+            if ($args[2] -eq 'list') {
+                if ($args -contains '--all') { @($global:state.roles) }
+                else { @($global:state.roles | Where-Object { $_.scope -eq $scope }) }
+            }
             else {
                 $role = $args[([array]::IndexOf($args, '--role') + 1)]
-                $global:state.roles += @{ roleDefinitionName = $role; scope = $scope }
+                $global:state.roles += @{ id = "$scope/$role"; roleDefinitionName = $role; scope = $scope }
                 $global:changes += "role:$role"
                 @{}
             }
@@ -155,6 +162,23 @@ try {
 }
 if ($global:changes.Count -ne 0) { throw 'Unsafe federation changed resources' }
 $global:badCredential = $false
+$global:storedCredential = $true
+try {
+    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+    throw 'Stored service principal credential was accepted'
+} catch {
+    if ($_ -notmatch 'stored credentials') { throw }
+}
+$global:storedCredential = $false
+$global:state.roles += @{ id = '/other/owner'; roleDefinitionName = 'Owner'; scope = '/other' }
+try {
+    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+    throw 'Additional role assignment was accepted'
+} catch {
+    if ($_ -notmatch 'other role assignments') { throw }
+}
+if ($global:changes.Count -ne 0) { throw 'Unexpected principal privileges changed resources' }
+$global:state.roles = @($global:state.roles | Where-Object { $_.id -ne '/other/owner' })
 $global:failCommand = 'account show'
 try {
     & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
