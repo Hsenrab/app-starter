@@ -16,6 +16,10 @@ $group = "$App-rg"
 $sharedGroup = "$SharedPrefix-shared-rg"
 if ($group -ieq $sharedGroup) { throw 'The app resource group must differ from the shared resource group.' }
 $identity = "$App-id"
+$database = $App.Replace('-', '_')
+if ($database -in @('postgres', 'template0', 'template1', 'azure_sys', 'azure_maintenance')) {
+    throw 'The app name conflicts with a PostgreSQL system database.'
+}
 $appRegistration = "$App-github-deploy"
 $registrationMarker = "app-starter setup-azure: $Repo"
 $subject = "repo:$($Repo):environment:production"
@@ -25,11 +29,12 @@ if (-not $Apply) {
     Write-Host "Dry run: prepare $group and $identity using shared resources in $sharedGroup."
     Write-Host "Dry run: configure $appRegistration to trust only $subject and assign deploy roles."
     Write-Host "Dry run: configure $Repo production variables and allow only v* tags, removing other deployment policies."
-    Write-Host 'Use -Apply to make changes. Next: Deploy 10 database setup, then create the first release tag.'
+    Write-Host "Dry run: create database $database and its Entra login through a temporary firewall rule."
+    Write-Host 'Use -Apply to make changes, then create the first release tag.'
     return
 }
 
-foreach ($command in @('az', 'gh')) {
+foreach ($command in @('az', 'gh', 'psql')) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
         throw "$command is required."
     }
@@ -240,7 +245,7 @@ $variables = @{
     APP_NAME = $App
     PLAN_RESOURCE_ID = $plan[0].id
     POSTGRES_HOST = $server[0].fullyQualifiedDomainName
-    DATABASE_NAME = $App.Replace('-', '_')
+    DATABASE_NAME = $database
     APPLICATIONINSIGHTS_CONNECTION_STRING = $insights.connectionString
     APP_LOCATION = $plan[0].location
 }
@@ -256,4 +261,73 @@ foreach ($name in $variables.Keys) {
         Write-Host "Updated production variable $name."
     }
 }
-Write-Host 'Next: complete Deploy 10 database setup, then create the first release tag.'
+$managedIdentity = Read-Az @('identity', 'show', '--resource-group', $group, '--name', $identity)
+$user = Read-Az @('ad', 'signed-in-user', 'show')
+if (-not $managedIdentity.principalId -or -not $user.userPrincipalName) {
+    throw 'The managed identity object ID or signed-in user principal name is missing.'
+}
+if ($managedIdentity.principalId -notmatch '^[0-9a-fA-F-]{36}$') { throw 'Invalid managed identity object ID.' }
+$ip = (Invoke-RestMethod -Uri 'https://api.ipify.org').Trim()
+$address = $null
+if (-not [System.Net.IPAddress]::TryParse($ip, [ref] $address) -or
+    $address.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or $ip -eq '0.0.0.0') {
+    throw 'Could not determine the laptop public IPv4 address.'
+}
+$firewallRule = "setup-$([guid]::NewGuid().ToString('N'))"
+$previousSslMode = $env:PGSSLMODE
+try {
+    Write-Az @('postgres', 'flexible-server', 'firewall-rule', 'create', '--resource-group', $sharedGroup,
+        '--server-name', $server[0].name, '--name', $firewallRule, '--start-ip-address', $ip, '--end-ip-address', $ip)
+    $token = Read-Az @('account', 'get-access-token', '--resource', 'https://ossrdbms-aad.database.windows.net')
+    if (-not $token.accessToken) { throw 'Azure did not return a PostgreSQL access token.' }
+    $env:PGPASSWORD = $token.accessToken
+    $env:PGSSLMODE = 'verify-full'
+    $psqlArgs = @('--no-psqlrc', '--no-password', '--set', 'ON_ERROR_STOP=1',
+        '--host', $server[0].fullyQualifiedDomainName, '--username', $user.userPrincipalName)
+    $sql = @"
+REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+DO `$setup`$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_database d, LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+    WHERE d.datallowconn AND d.datname <> '$database' AND a.grantee = 0 AND a.privilege_type = 'CONNECT'
+  ) THEN
+    RAISE EXCEPTION 'Another database permits PUBLIC connections; restrict it before app setup';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity') AND NOT EXISTS (
+    SELECT 1 FROM pgaadauth_list_principals(false)
+    WHERE rolename = '$identity' AND objectid = '$($managedIdentity.principalId)' AND principaltype = 'service'
+      AND isadmin = 0 AND ismfa = 0
+  ) THEN
+    RAISE EXCEPTION 'Existing database role does not match the app managed identity';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity') THEN
+    IF EXISTS (
+      SELECT 1 FROM pg_database WHERE datallowconn AND datname <> '$database'
+        AND has_database_privilege('$identity', oid, 'CONNECT')
+    ) THEN
+      RAISE EXCEPTION 'App role already has access to another database';
+    END IF;
+  END IF;
+END
+`$setup`$;
+SELECT * FROM pgaadauth_create_principal_with_oid('$identity', '$($managedIdentity.principalId)', 'service', false, false)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity');
+SELECT format('CREATE DATABASE %I', '$database')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$database') \gexec
+REVOKE ALL ON DATABASE "$database" FROM PUBLIC;
+GRANT CONNECT ON DATABASE "$database" TO "$identity";
+"@
+    $sql | & psql @psqlArgs --dbname postgres
+    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL database and login setup failed.' }
+    "GRANT USAGE, CREATE ON SCHEMA public TO `"$identity`";" | & psql @psqlArgs --dbname $database
+    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL schema grant failed.' }
+} finally {
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    $token = $null
+    $env:PGSSLMODE = $previousSslMode
+    Write-Az @('postgres', 'flexible-server', 'firewall-rule', 'delete', '--resource-group', $sharedGroup,
+        '--server-name', $server[0].name, '--name', $firewallRule, '--yes')
+}
+Write-Host 'Database setup complete. Create the first release tag.'

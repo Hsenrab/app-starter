@@ -8,6 +8,9 @@ $global:answer = 'yes'
 $global:failCommand = ''
 $global:badCredential = $false
 $global:storedCredential = $false
+$global:failPsql = 0
+$global:psqlCalls = 0
+$global:firewall = @()
 $global:state = @{
     environment = $false
     policies = @()
@@ -31,8 +34,23 @@ function az {
     if ($command -eq $global:failCommand) { $global:LASTEXITCODE = 1; return }
     $json = switch ($command) {
         'account show' { @{ id = 'subscription'; tenantId = 'tenant' } }
+        'account get-access-token' { @{ accessToken = 'test-token' } }
         'appservice plan' { @(@{ name = 'shared-plan'; id = '/plan'; location = 'Sweden Central' }) }
-        'postgres flexible-server' { @(@{ name = 'shared-pg-123'; fullyQualifiedDomainName = 'server.example' }) }
+        'postgres flexible-server' {
+            if ($args[2] -eq 'list') { @(@{ name = 'shared-pg-123'; fullyQualifiedDomainName = 'server.example' }) }
+            elseif ($args[2] -eq 'firewall-rule') {
+                if ($args[([array]::IndexOf($args, '--server-name') + 1)] -ne 'shared-pg-123' -or
+                    $args -contains '--rule-name') { throw 'Wrong firewall arguments' }
+                $rule = $args[([array]::IndexOf($args, '--name') + 1)]
+                if ($args[3] -eq 'create') {
+                    if ($args[([array]::IndexOf($args, '--start-ip-address') + 1)] -ne '192.0.2.1' -or
+                        $args[([array]::IndexOf($args, '--end-ip-address') + 1)] -ne '192.0.2.1') { throw 'Wrong firewall IP' }
+                    $global:firewall += $rule
+                } elseif ($args[3] -eq 'delete') { $global:firewall = @($global:firewall | Where-Object { $_ -ne $rule }) }
+                else { throw 'Unexpected firewall command' }
+                @{}
+            } else { throw 'Unexpected PostgreSQL command' }
+        }
         'monitor app-insights' { @{ connectionString = 'InstrumentationKey=example' } }
         'ad app' {
             switch ($args[2]) {
@@ -59,6 +77,8 @@ function az {
         'group create' { $global:state.group = $true; $global:changes += 'group'; @{} }
         'identity list' { if ($global:state.identity) { @(@{ name = 'testapp-id' }) } else { @() } }
         'identity create' { $global:state.identity = $true; $global:changes += 'identity'; @{} }
+        'identity show' { @{ principalId = '11111111-1111-1111-1111-111111111111' } }
+        'ad signed-in-user' { @{ userPrincipalName = 'admin@example.com' } }
         'ad sp' {
             if ($args[2] -eq 'list') { if ($global:state.principal) { @(@{ id = 'principal' }) } else { @() } }
             elseif ($args[2] -eq 'show') {
@@ -108,6 +128,23 @@ function az {
         if ($null -eq $json) { $json = @() }
         (ConvertTo-Json -InputObject $json -Depth 20) -split "`n"
     }
+}
+
+function Invoke-RestMethod { return '192.0.2.1' }
+
+function psql {
+    $sql = $input | Out-String
+    $global:psqlCalls++
+    if ($args -notcontains 'ON_ERROR_STOP=1' -or $args -notcontains '--no-psqlrc' -or
+        $env:PGPASSWORD -ne 'test-token' -or $env:PGSSLMODE -ne 'verify-full' -or
+        $global:firewall.Count -ne 1) { throw 'Unsafe psql invocation' }
+    if ($args[-1] -eq 'postgres') {
+        if ($sql -notmatch 'pgaadauth_create_principal_with_oid' -or $sql -notmatch 'REVOKE ALL ON DATABASE "testapp" FROM PUBLIC' -or
+            $sql -notmatch 'has_database_privilege' -or $sql -notmatch 'CREATE DATABASE') { throw 'Missing database isolation or provisioning' }
+    } elseif ($args[-1] -eq 'testapp') {
+        if ($sql -notmatch 'GRANT USAGE, CREATE ON SCHEMA public TO "testapp-id"') { throw 'Missing schema grant' }
+    } else { throw 'Wrong database' }
+    $global:LASTEXITCODE = if ($global:psqlCalls -eq $global:failPsql) { 1 } else { 0 }
 }
 
 function gh {
@@ -174,6 +211,7 @@ $global:state.app = $false
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:state.variables.Count -ne 10 -or $global:state.variables.DATABASE_NAME -ne 'testapp') { throw 'Missing deployment variables' }
 if ($global:state.roles.Count -ne 2 -or $global:state.policies.Count -ne 1) { throw 'Wrong roles or policies' }
+if ($global:psqlCalls -ne 2 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Database setup or cleanup failed' }
 if (@($global:state.roles | Where-Object {
     ($_.roleDefinitionName -eq 'Contributor' -and $_.scope -eq '/subscriptions/subscription/resourceGroups/testapp-rg') -or
     ($_.roleDefinitionName -eq 'shared-plan-join' -and $_.scope -eq '/plan')
@@ -181,6 +219,18 @@ if (@($global:state.roles | Where-Object {
 $global:changes = @()
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:changes.Count -ne 0) { throw "Second run changed resources: $($global:changes -join ', ')" }
+if ($global:psqlCalls -ne 4 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Repeat database setup or cleanup failed' }
+foreach ($offset in @(1, 2)) {
+    $global:failPsql = $global:psqlCalls + $offset
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'PostgreSQL failure was accepted'
+    } catch {
+        if ($_ -notmatch 'PostgreSQL .* failed') { throw }
+    }
+    if ($global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'PostgreSQL failure left firewall or token behind' }
+}
+$global:failPsql = 0
 $global:state.policies += @{ id = 2; name = 'main'; type = 'branch' }
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:state.policies.Count -ne 1 -or $global:state.policies[0].name -ne 'v*') { throw 'Unexpected production policy remains' }

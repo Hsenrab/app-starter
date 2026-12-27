@@ -6,7 +6,7 @@ Created from app-starter.
 
 For local development, set `DJANGO_DEVELOPMENT=1` to enable local-only defaults and connect to PostgreSQL on `127.0.0.1:5432` with database, user, and development password `postgres`. Set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` to override the connection. The test database user must be allowed to create databases.
 
-The dev stand-in requires `DJANGO_DEVELOPMENT=1` and refuses to start on Azure App Service. Real sign-in is not included yet; do not deploy this version.
+The dev stand-in requires `DJANGO_DEVELOPMENT=1` and refuses to start on Azure App Service. Test apps only until Sign-in is added (DEC-101).
 
 Install dependencies with `python -m pip install -r requirements.txt`, run `python manage.py migrate`, then `python manage.py runserver` and open <http://127.0.0.1:8000/>.
 
@@ -20,9 +20,26 @@ and the PostgreSQL 17 command-line tools. For PostgreSQL, run
 `winget install --id PostgreSQL.PostgreSQL.17 --exact --source winget --interactive`,
 choose Command Line Tools only, and add `C:\Program Files\PostgreSQL\17\bin` to
 PATH. You do not need a local PostgreSQL server for Azure setup.
+Install the [Azure PostgreSQL root CA certificates](https://learn.microsoft.com/azure/postgresql/security/security-tls-how-to-connect)
+for `psql` in `%APPDATA%\postgresql\root.crt`, or set `PGSSLROOTCERT` to their
+PEM file. Setup verifies the server certificate.
 
-The Azure setup script and deployment workflow are not yet available. Do not
-deploy until they and real sign-in have been added.
+Deploy the shared infrastructure first. Sign in with `az login` as its
+PostgreSQL Entra administrator, select the subscription with `az account set`,
+and sign in to GitHub with `gh auth login`. The account needs permission to
+configure the shared server, app resources and repository. Run from the app
+folder in PowerShell, replacing the values with the app name, exact GitHub
+repository and shared infrastructure prefix:
+
+```powershell
+.\scripts\setup-azure.ps1 -App <name> -Repo <owner/repo> -SharedPrefix <prefix>
+.\scripts\setup-azure.ps1 -App <name> -Repo <owner/repo> -SharedPrefix <prefix> -Apply
+```
+
+The first command previews; the second creates the database and login using a
+temporary firewall rule. It removes public access to the `postgres` and
+`template1` databases and requires other databases to deny public connections.
+Create and push a `v*` release tag to start the first deploy.
 
 For recovery after deployment, see the [deploy recovery runbook](docs/runbook.md).
 

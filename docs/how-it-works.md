@@ -38,7 +38,9 @@ separate step. Generated apps deploy release tags through their production
 environment; checks never deploy to Azure.
 The starter-owned Windows PowerShell setup script previews by default and
 prepares the app identity, deploy sign-in, permissions and production
-environment when run with `-Apply`. Database setup remains a separate step.
+environment when run with `-Apply`. It creates the app's database and Entra
+login using a temporary laptop firewall rule, which it removes afterwards.
+It restricts public database connections to keep app logins isolated.
 
 ## HOW-04 Repository setup
 
