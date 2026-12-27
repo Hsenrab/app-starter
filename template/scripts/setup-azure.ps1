@@ -101,6 +101,15 @@ if ($apps.Count -eq 1) {
     }).Count -gt 0 -or $credentials.Count -gt 1) {
         throw "$appRegistration has other federated credentials; remove them before continuing."
     }
+    $existingPrincipals = @(Read-Az @('ad', 'sp', 'list', '--filter', "appId eq '$($registration.appId)'"))
+    if ($existingPrincipals.Count -gt 1) { throw 'More than one service principal exists for the app registration.' }
+    if ($existingPrincipals.Count -eq 1) {
+        $existingPrincipal = Read-Az @('ad', 'sp', 'show', '--id', $existingPrincipals[0].id)
+        if (@($existingPrincipal.passwordCredentials | Where-Object { $null -ne $_ }).Count -gt 0 -or
+            @($existingPrincipal.keyCredentials | Where-Object { $null -ne $_ }).Count -gt 0) {
+            throw 'The deploy service principal has stored credentials; remove them before continuing.'
+        }
+    }
 }
 
 $pages = @(Read-Gh @("repos/$Repo/environments?per_page=100", '--paginate', '--slurp'))

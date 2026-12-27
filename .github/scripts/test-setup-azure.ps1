@@ -60,6 +60,7 @@ function az {
         'identity create' { $global:state.identity = $true; $global:changes += 'identity'; @{} }
         'ad sp' {
             if ($args[2] -eq 'list') { if ($global:state.principal) { @(@{ id = 'principal' }) } else { @() } }
+            elseif ($args[2] -eq 'show') { @{ id = 'principal'; passwordCredentials = @(); keyCredentials = @() } }
             else { $global:state.principal = $true; $global:changes += 'principal'; @{ id = 'principal' } }
         }
         'role assignment' {
