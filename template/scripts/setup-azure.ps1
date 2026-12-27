@@ -21,7 +21,8 @@ $environmentApi = "repos/$Repo/environments/production"
 
 if (-not $Apply) {
     Write-Host "Dry run: prepare $group and $identity using shared resources in $sharedGroup."
-    Write-Host "Dry run: configure $appRegistration to trust only $subject, assign deploy roles, and configure $Repo production variables and v* tags."
+    Write-Host "Dry run: configure $appRegistration to trust only $subject and assign deploy roles."
+    Write-Host "Dry run: configure $Repo production variables and allow only v* tags, removing other deployment policies."
     Write-Host 'Use -Apply to make changes. Next: Deploy 10 database setup, then create the first release tag.'
     return
 }
@@ -36,7 +37,7 @@ function Read-Az {
     param([string[]] $Arguments)
     $result = & az @Arguments --output json
     if ($LASTEXITCODE -ne 0) { throw "Azure command failed: $($Arguments -join ' ')" }
-    return ($result | ConvertFrom-Json)
+    return (($result -join "`n") | ConvertFrom-Json)
 }
 
 function Write-Az {
@@ -70,6 +71,10 @@ function Write-Gh {
 
 $account = Read-Az @('account', 'show')
 if (-not $account.id -or -not $account.tenantId) { throw 'Select an Azure subscription with az login and az account set.' }
+Write-Host "Azure subscription: $($account.name) ($($account.id)), tenant $($account.tenantId); GitHub repository: $Repo."
+if ((Read-Host 'Continue with this subscription and repository? Type yes') -cne 'yes') { throw 'Setup cancelled.' }
+$repository = Read-Gh @("repos/$Repo")
+if ($repository.full_name -cne $Repo) { throw "Use the repository's exact GitHub name: $($repository.full_name)." }
 $plans = @(Read-Az @('appservice', 'plan', 'list', '--resource-group', $sharedGroup))
 $plan = @($plans | Where-Object { $_.name -ceq "$SharedPrefix-plan" })
 if ($plan.Count -ne 1 -or -not $plan[0].id -or -not $plan[0].location) { throw 'Expected exactly one shared App Service plan.' }
@@ -155,7 +160,7 @@ if ($credentials.Count -eq 0) {
             audiences = @('api://AzureADTokenExchange')
         }
         [System.IO.File]::WriteAllText($file, ($credential | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
-        Write-Az @('ad', 'app', 'federated-credential', 'create', '--id', $registration.appId, '--parameters', "@$file")
+        Write-Az @('ad', 'app', 'federated-credential', 'create', '--id', $registration.appId, '--parameters', $file)
     } finally {
         Remove-Item -LiteralPath $file -Force
     }
@@ -170,9 +175,42 @@ if ($principals.Count -eq 0) {
     $principal = $principals[0]
 }
 if (-not $principal.id) { throw 'The deploy service principal has no object ID.' }
+$sharedGroupId = "/subscriptions/$($account.id)/resourceGroups/$sharedGroup"
+$planRole = "$SharedPrefix-plan-join"
+$definitions = @(Read-Az @('role', 'definition', 'list', '--name', $planRole, '--scope', $sharedGroupId))
+if ($definitions.Count -gt 1) { throw "More than one role is named $planRole." }
+if ($definitions.Count -eq 1) {
+    $definition = $definitions[0]
+    $actions = @($definition.permissions | ForEach-Object { $_.actions } | Sort-Object)
+    if ($definition.roleType -ne 'CustomRole' -or
+        ($actions -join ',') -cne 'Microsoft.Web/serverfarms/join/action,Microsoft.Web/serverfarms/read' -or
+        @($definition.permissions | ForEach-Object { $_.notActions; $_.dataActions; $_.notDataActions } | Where-Object { $_ }).Count -ne 0 -or
+        @($definition.assignableScopes).Count -ne 1 -or $definition.assignableScopes[0] -ine $sharedGroupId) {
+        throw "The existing $planRole role differs from the required plan-join role."
+    }
+} else {
+    $file = [System.IO.Path]::GetTempFileName()
+    try {
+        $roleDefinition = @{
+            Name = $planRole
+            IsCustom = $true
+            Description = 'Allow an app deployment to use the shared App Service plan.'
+            Actions = @('Microsoft.Web/serverfarms/read', 'Microsoft.Web/serverfarms/join/action')
+            NotActions = @()
+            DataActions = @()
+            NotDataActions = @()
+            AssignableScopes = @($sharedGroupId)
+        }
+        [System.IO.File]::WriteAllText($file, ($roleDefinition | ConvertTo-Json -Depth 10 -Compress), (New-Object System.Text.UTF8Encoding $false))
+        Write-Az @('role', 'definition', 'create', '--role-definition', $file)
+    } finally {
+        Remove-Item -LiteralPath $file -Force
+    }
+    Write-Host "Created plan-join role $planRole."
+}
 foreach ($assignment in @(
     @{ role = 'Contributor'; scope = $groupId },
-    @{ role = 'Website Contributor'; scope = $plan[0].id }
+    @{ role = $planRole; scope = $plan[0].id }
 )) {
     $roles = @(Read-Az @('role', 'assignment', 'list', '--assignee-object-id', $principal.id, '--scope', $assignment.scope))
     if (@($roles | Where-Object { $_.roleDefinitionName -eq $assignment.role -and $_.scope -ieq $assignment.scope }).Count -eq 0) {
