@@ -300,23 +300,25 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity') AND NOT EXISTS (
     SELECT 1 FROM pgaadauth_list_principals(false)
-    WHERE rolename = '$identity' AND objectid = '$($managedIdentity.principalId)' AND principaltype = 'service'
-      AND isadmin = 0 AND ismfa = 0
+    WHERE rolename = '$identity' AND "objectId" = '$($managedIdentity.principalId)' AND "principalType" = 'service'
+      AND "isAdmin" = 0 AND "isMfa" = 0
   ) THEN
     RAISE EXCEPTION 'Existing database role does not match the app managed identity';
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity') THEN
-    IF EXISTS (
-      SELECT 1 FROM pg_database WHERE datallowconn AND datname NOT IN ('$database', 'azure_sys', 'azure_maintenance')
-        AND has_database_privilege('$identity', oid, 'CONNECT')
-    ) THEN
-      RAISE EXCEPTION 'App role already has access to another database';
-    END IF;
   END IF;
 END
 `$setup`$;
 SELECT * FROM pgaadauth_create_principal_with_oid('$identity', '$($managedIdentity.principalId)', 'service', false, false)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity');
+DO `$setup`$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_database WHERE datallowconn AND datname NOT IN ('$database', 'azure_maintenance')
+      AND has_database_privilege('$identity', oid, 'CONNECT')
+  ) THEN
+    RAISE EXCEPTION 'App role already has access to another database, including azure_sys';
+  END IF;
+END
+`$setup`$;
 SELECT format('CREATE DATABASE %I', '$database')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$database') \gexec
 REVOKE ALL ON DATABASE "$database" FROM PUBLIC;

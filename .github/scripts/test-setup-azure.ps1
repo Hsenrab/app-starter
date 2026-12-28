@@ -157,13 +157,17 @@ function psql {
     if ($args[-1] -eq 'postgres') {
         if ($sql -notmatch 'pgaadauth_create_principal_with_oid' -or $sql -notmatch 'REVOKE ALL ON DATABASE "testapp" FROM PUBLIC' -or
             $sql -notmatch 'has_database_privilege' -or $sql -notmatch 'CREATE DATABASE') { throw 'Missing database isolation or provisioning' }
-        if ([regex]::Matches($sql, "datname NOT IN \('testapp', 'azure_sys', 'azure_maintenance'\)").Count -ne 2 -or
+        if ($sql -notmatch "datname NOT IN \('testapp', 'azure_sys', 'azure_maintenance'\)" -or
+            $sql -notmatch "datname NOT IN \('testapp', 'azure_maintenance'\)" -or
             $sql -notmatch "(?s)REVOKE ALL ON DATABASE .*right\(r.rolname, 3\) = '-id'.*r.rolname <> 'testapp-id'.*has_database_privilege\(r.oid, 'testapp', 'CONNECT'\).*GRANT CONNECT") {
             throw 'Missing managed database exclusions or existing app role isolation'
         }
     } elseif ($args[-1] -eq 'testapp') {
         if ($sql -notmatch 'GRANT USAGE, CREATE ON SCHEMA public TO "testapp-id"') { throw 'Missing schema grant' }
     } else { throw 'Wrong database' }
+    if ($env:SETUP_SQL_DIR) {
+        Set-Content -LiteralPath (Join-Path $env:SETUP_SQL_DIR "$($args[-1]).sql") -Value $sql -Encoding utf8
+    }
     $global:LASTEXITCODE = if ($global:psqlCalls -eq $global:failPsql) { 1 } else { 0 }
 }
 

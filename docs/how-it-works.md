@@ -41,8 +41,9 @@ prepares the app identity, deploy sign-in, permissions and production
 environment when run with `-Apply`. It creates the app's database and Entra
 login using a temporary laptop firewall rule, which it removes afterwards.
 It restricts public customer database connections and rejects existing app
-roles with access to the target database. Azure-managed `azure_sys` and
-`azure_maintenance` databases are excluded from the connection audits.
+roles with access to the target database. It rejects app identities that can
+connect to Azure-managed `azure_sys`; `azure_maintenance` is excluded from the
+connection audits.
 
 ## HOW-04 Repository setup
 
