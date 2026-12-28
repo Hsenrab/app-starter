@@ -3,25 +3,55 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-bindir="$(pg_config --bindir)"
 tmp="$(mktemp -d)"
+prefix="ast$(basename "$tmp" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]')"
+admin="${prefix}_admin"
+template="${prefix}_template"
+azure_sys="${prefix}_sys"
+app="${prefix}_app"
+other="${prefix}_other"
+export PGHOST="${POSTGRES_HOST:-127.0.0.1}" PGPORT="${POSTGRES_PORT:-5432}"
+export PGUSER="${POSTGRES_USER:-postgres}" PGPASSWORD="${POSTGRES_PASSWORD:-postgres}"
+export PGDATABASE="${POSTGRES_DB:-postgres}"
+created=false
 cleanup() {
-  "$bindir/pg_ctl" -D "$tmp/data" -m immediate stop >/dev/null 2>&1 || true
+  local status=$?
+  if $created; then
+    if ! psql -X -v ON_ERROR_STOP=1 <<SQL >/dev/null
+DROP DATABASE IF EXISTS "$app";
+DROP DATABASE IF EXISTS "$other";
+DROP DATABASE IF EXISTS "$azure_sys";
+DROP DATABASE IF EXISTS "$template";
+DROP DATABASE IF EXISTS "$admin";
+DROP ROLE IF EXISTS "$app-id";
+DROP ROLE IF EXISTS "$other-id";
+SQL
+    then
+      echo "Failed to clean up PostgreSQL test objects with prefix $prefix" >&2
+      status=1
+    fi
+  fi
   rm -rf "$tmp"
+  exit "$status"
 }
 trap cleanup EXIT
 
-"$bindir/initdb" -D "$tmp/data" --auth=trust --no-instructions >/dev/null
-"$bindir/pg_ctl" -D "$tmp/data" -l "$tmp/log" \
-  -o "-F -k $tmp -c listen_addresses='' -p 55432" -w start >/dev/null
-export PGHOST="$tmp" PGPORT=55432 PGUSER="$(id -un)" PGDATABASE=postgres
+if [[ "$(psql -X -At -v ON_ERROR_STOP=1 -c \
+  "SELECT EXISTS (SELECT FROM pg_database WHERE datname LIKE '${prefix}%') OR EXISTS (SELECT FROM pg_roles WHERE rolname LIKE '${prefix}%')")" != f ]]; then
+  echo "PostgreSQL test object prefix already exists: $prefix" >&2
+  exit 1
+fi
+created=true
 export SETUP_SQL_DIR="$tmp"
 pwsh -NoProfile -File "$root/.github/scripts/test-setup-azure.ps1" \
   -Script "$root/template/scripts/setup-azure.ps1"
 
-psql -X -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
-CREATE DATABASE azure_sys;
-CREATE DATABASE azure_maintenance;
+psql -X -v ON_ERROR_STOP=1 <<SQL >/dev/null
+CREATE DATABASE "$admin";
+CREATE DATABASE "$template";
+CREATE DATABASE "$azure_sys";
+SQL
+psql -X -v ON_ERROR_STOP=1 -d "$admin" <<'SQL' >/dev/null
 CREATE TABLE principals (name text, object_id text, kind text, admin integer, mfa integer);
 CREATE FUNCTION pgaadauth_list_principals(boolean)
 RETURNS TABLE (rolename text, "objectId" text, "principalType" text, "isAdmin" integer, "isMfa" integer)
@@ -36,9 +66,37 @@ END
 $$;
 SQL
 
+export TEST_PREFIX="$prefix" TEST_ADMIN="$admin" TEST_TEMPLATE="$template" TEST_SYS="$azure_sys" TEST_APP="$app"
+python - "$tmp" <<'PY'
+import os
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+sql = (directory / "postgres.sql").read_text(encoding="utf-8-sig")
+for old, new in (
+    ("DATABASE postgres", f'DATABASE "{os.environ["TEST_ADMIN"]}"'),
+    ("DATABASE template1", f'DATABASE "{os.environ["TEST_TEMPLATE"]}"'),
+    ("azure_sys", os.environ["TEST_SYS"]),
+    ("azure_maintenance", os.environ["TEST_PREFIX"] + "_maintenance"),
+    ("testapp", os.environ["TEST_APP"]),
+):
+    assert old in sql
+    sql = sql.replace(old, new)
+for old, new in (
+    ("WHERE d.datallowconn AND", f"WHERE d.datname LIKE '{os.environ['TEST_PREFIX']}%' AND d.datallowconn AND"),
+    ("WHERE datallowconn AND", f"WHERE datname LIKE '{os.environ['TEST_PREFIX']}%' AND datallowconn AND"),
+):
+    assert sql.count(old) == 1
+    sql = sql.replace(old, new)
+(directory / "postgres.sql").write_text(sql)
+schema = (directory / "testapp.sql").read_text(encoding="utf-8-sig")
+(directory / "testapp.sql").write_text(schema.replace("testapp", os.environ["TEST_APP"]))
+PY
+
 expect_failure() {
   local message="$1"
-  if psql -X -v ON_ERROR_STOP=1 -f "$tmp/postgres.sql" >"$tmp/output" 2>&1; then
+  if psql -X -v ON_ERROR_STOP=1 -d "$admin" -f "$tmp/postgres.sql" >"$tmp/output" 2>&1; then
     echo "Expected setup to fail: $message" >&2
     exit 1
   fi
@@ -47,34 +105,39 @@ expect_failure() {
 
 # PUBLIC access to azure_sys must fail even when the identity is newly created.
 expect_failure 'App role already has access to another database'
-psql -X -v ON_ERROR_STOP=1 -c 'REVOKE CONNECT ON DATABASE azure_sys FROM PUBLIC' >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$azure_sys\" FROM PUBLIC" >/dev/null
+
+psql -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$other\"" >/dev/null
+expect_failure 'Another database permits PUBLIC connections'
+psql -X -v ON_ERROR_STOP=1 -c "DROP DATABASE \"$other\"" >/dev/null
+
 for run in 1 2; do
-  psql -X -v ON_ERROR_STOP=1 -f "$tmp/postgres.sql" >/dev/null
-  psql -X -v ON_ERROR_STOP=1 -d testapp -f "$tmp/testapp.sql" >/dev/null
+  psql -X -v ON_ERROR_STOP=1 -d "$admin" -f "$tmp/postgres.sql" >/dev/null
+  psql -X -v ON_ERROR_STOP=1 -d "$app" -f "$tmp/testapp.sql" >/dev/null
 done
 
-psql -X -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
-CREATE ROLE "other-id" LOGIN;
-CREATE DATABASE otherapp;
-REVOKE ALL ON DATABASE otherapp FROM PUBLIC;
-GRANT CONNECT ON DATABASE otherapp TO "other-id";
-DO $$
+psql -X -v ON_ERROR_STOP=1 <<SQL >/dev/null
+CREATE ROLE "$other-id" LOGIN;
+CREATE DATABASE "$other";
+REVOKE ALL ON DATABASE "$other" FROM PUBLIC;
+GRANT CONNECT ON DATABASE "$other" TO "$other-id";
+DO \$\$
 BEGIN
-  IF NOT has_database_privilege('testapp-id', 'testapp', 'CONNECT')
-     OR has_database_privilege('testapp-id', 'otherapp', 'CONNECT')
-     OR has_database_privilege('other-id', 'testapp', 'CONNECT')
-     OR has_database_privilege('testapp-id', 'azure_sys', 'CONNECT') THEN
+  IF NOT has_database_privilege('$app-id', '$app', 'CONNECT')
+     OR has_database_privilege('$app-id', '$other', 'CONNECT')
+     OR has_database_privilege('$other-id', '$app', 'CONNECT')
+     OR has_database_privilege('$app-id', '$azure_sys', 'CONNECT') THEN
     RAISE EXCEPTION 'Database isolation failed';
   END IF;
 END
-$$;
+\$\$;
 SQL
-psql -X -v ON_ERROR_STOP=1 -c 'GRANT CONNECT ON DATABASE azure_sys TO "testapp-id"' >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE \"$azure_sys\" TO \"$app-id\"" >/dev/null
 expect_failure 'App role already has access to another database'
-psql -X -v ON_ERROR_STOP=1 -c 'REVOKE CONNECT ON DATABASE azure_sys FROM "testapp-id"' >/dev/null
-psql -X -v ON_ERROR_STOP=1 -c 'GRANT CONNECT ON DATABASE testapp TO "other-id"' >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$azure_sys\" FROM \"$app-id\"" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE \"$app\" TO \"$other-id\"" >/dev/null
 expect_failure 'Another app role already has access to this database'
-psql -X -v ON_ERROR_STOP=1 -c 'REVOKE CONNECT ON DATABASE testapp FROM "other-id"' >/dev/null
-psql -X -v ON_ERROR_STOP=1 -c "UPDATE principals SET object_id = 'wrong'" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$app\" FROM \"$other-id\"" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -d "$admin" -c "UPDATE principals SET object_id = 'wrong'" >/dev/null
 expect_failure 'Existing database role does not match the app managed identity'
 echo 'PostgreSQL provisioning, repeat and isolation checks passed'
