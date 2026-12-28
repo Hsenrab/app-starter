@@ -38,7 +38,8 @@ repository and shared infrastructure prefix:
 
 The first command previews; the second creates the database and login using a
 temporary firewall rule. It removes public access to the `postgres` and
-`template1` databases and requires other databases to deny public connections.
+`template1` databases and requires other customer databases to deny public connections.
+Azure-managed `azure_sys` and `azure_maintenance` databases are excluded from this check.
 Create and push a `v*` release tag to start the first deploy.
 
 For recovery after deployment, see the [deploy recovery runbook](docs/runbook.md).

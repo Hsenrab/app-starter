@@ -40,7 +40,9 @@ The starter-owned Windows PowerShell setup script previews by default and
 prepares the app identity, deploy sign-in, permissions and production
 environment when run with `-Apply`. It creates the app's database and Entra
 login using a temporary laptop firewall rule, which it removes afterwards.
-It restricts public database connections to keep app logins isolated.
+It restricts public customer database connections and rejects existing app
+roles with access to the target database. Azure-managed `azure_sys` and
+`azure_maintenance` databases are excluded from the connection audits.
 
 ## HOW-04 Repository setup
 

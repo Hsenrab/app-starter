@@ -275,9 +275,11 @@ if (-not [System.Net.IPAddress]::TryParse($ip, [ref] $address) -or
 }
 $firewallRule = "setup-$([guid]::NewGuid().ToString('N'))"
 $previousSslMode = $env:PGSSLMODE
+$cleanupError = $null
 try {
     Write-Az @('postgres', 'flexible-server', 'firewall-rule', 'create', '--resource-group', $sharedGroup,
         '--server-name', $server[0].name, '--name', $firewallRule, '--start-ip-address', $ip, '--end-ip-address', $ip)
+    Start-Sleep -Seconds 120
     $token = Read-Az @('account', 'get-access-token', '--resource', 'https://ossrdbms-aad.database.windows.net')
     if (-not $token.accessToken) { throw 'Azure did not return a PostgreSQL access token.' }
     $env:PGPASSWORD = $token.accessToken
@@ -291,7 +293,8 @@ DO `$setup`$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_database d, LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
-    WHERE d.datallowconn AND d.datname <> '$database' AND a.grantee = 0 AND a.privilege_type = 'CONNECT'
+    WHERE d.datallowconn AND d.datname NOT IN ('$database', 'azure_sys', 'azure_maintenance')
+      AND a.grantee = 0 AND a.privilege_type = 'CONNECT'
   ) THEN
     RAISE EXCEPTION 'Another database permits PUBLIC connections; restrict it before app setup';
   END IF;
@@ -304,7 +307,7 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity') THEN
     IF EXISTS (
-      SELECT 1 FROM pg_database WHERE datallowconn AND datname <> '$database'
+      SELECT 1 FROM pg_database WHERE datallowconn AND datname NOT IN ('$database', 'azure_sys', 'azure_maintenance')
         AND has_database_privilege('$identity', oid, 'CONNECT')
     ) THEN
       RAISE EXCEPTION 'App role already has access to another database';
@@ -317,6 +320,17 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity');
 SELECT format('CREATE DATABASE %I', '$database')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$database') \gexec
 REVOKE ALL ON DATABASE "$database" FROM PUBLIC;
+DO `$setup`$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_roles r
+    WHERE right(r.rolname, 3) = '-id' AND r.rolname <> '$identity'
+      AND has_database_privilege(r.oid, '$database', 'CONNECT')
+  ) THEN
+    RAISE EXCEPTION 'Another app role already has access to this database';
+  END IF;
+END
+`$setup`$;
 GRANT CONNECT ON DATABASE "$database" TO "$identity";
 "@
     $sql | & psql @psqlArgs --dbname postgres
@@ -327,7 +341,13 @@ GRANT CONNECT ON DATABASE "$database" TO "$identity";
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     $token = $null
     $env:PGSSLMODE = $previousSslMode
-    Write-Az @('postgres', 'flexible-server', 'firewall-rule', 'delete', '--resource-group', $sharedGroup,
-        '--server-name', $server[0].name, '--name', $firewallRule, '--yes')
+    try {
+        Write-Az @('postgres', 'flexible-server', 'firewall-rule', 'delete', '--resource-group', $sharedGroup,
+            '--server-name', $server[0].name, '--name', $firewallRule, '--yes')
+    } catch {
+        $cleanupError = $_
+        Write-Warning "Could not delete firewall rule $firewallRule on server $($server[0].name); it may remain open." -WarningAction Continue
+    }
 }
+if ($cleanupError) { throw $cleanupError }
 Write-Host 'Database setup complete. Create the first release tag.'

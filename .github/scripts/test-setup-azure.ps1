@@ -11,6 +11,9 @@ $global:storedCredential = $false
 $global:failPsql = 0
 $global:psqlCalls = 0
 $global:firewall = @()
+$global:waited = $false
+$global:failCleanup = $false
+$global:cleanupWarnings = @()
 $global:state = @{
     environment = $false
     policies = @()
@@ -46,7 +49,11 @@ function az {
                     if ($args[([array]::IndexOf($args, '--start-ip-address') + 1)] -ne '192.0.2.1' -or
                         $args[([array]::IndexOf($args, '--end-ip-address') + 1)] -ne '192.0.2.1') { throw 'Wrong firewall IP' }
                     $global:firewall += $rule
-                } elseif ($args[3] -eq 'delete') { $global:firewall = @($global:firewall | Where-Object { $_ -ne $rule }) }
+                    $global:waited = $false
+                } elseif ($args[3] -eq 'delete') {
+                    if ($global:failCleanup) { $global:LASTEXITCODE = 1; return }
+                    $global:firewall = @($global:firewall | Where-Object { $_ -ne $rule })
+                }
                 else { throw 'Unexpected firewall command' }
                 @{}
             } else { throw 'Unexpected PostgreSQL command' }
@@ -131,16 +138,29 @@ function az {
 }
 
 function Invoke-RestMethod { return '192.0.2.1' }
+function Start-Sleep {
+    param([int] $Seconds)
+    if ($Seconds -ne 120 -or $global:firewall.Count -ne 1) { throw 'Wrong firewall propagation wait' }
+    $global:waited = $true
+}
+function Write-Warning {
+    param([string] $Message, $WarningAction)
+    $global:cleanupWarnings += $Message
+}
 
 function psql {
     $sql = $input | Out-String
     $global:psqlCalls++
     if ($args -notcontains 'ON_ERROR_STOP=1' -or $args -notcontains '--no-psqlrc' -or
         $env:PGPASSWORD -ne 'test-token' -or $env:PGSSLMODE -ne 'verify-full' -or
-        $global:firewall.Count -ne 1) { throw 'Unsafe psql invocation' }
+        $global:firewall.Count -ne 1 -or -not $global:waited) { throw 'Unsafe psql invocation' }
     if ($args[-1] -eq 'postgres') {
         if ($sql -notmatch 'pgaadauth_create_principal_with_oid' -or $sql -notmatch 'REVOKE ALL ON DATABASE "testapp" FROM PUBLIC' -or
             $sql -notmatch 'has_database_privilege' -or $sql -notmatch 'CREATE DATABASE') { throw 'Missing database isolation or provisioning' }
+        if ([regex]::Matches($sql, "datname NOT IN \('testapp', 'azure_sys', 'azure_maintenance'\)").Count -ne 2 -or
+            $sql -notmatch "(?s)REVOKE ALL ON DATABASE .*right\(r.rolname, 3\) = '-id'.*r.rolname <> 'testapp-id'.*has_database_privilege\(r.oid, 'testapp', 'CONNECT'\).*GRANT CONNECT") {
+            throw 'Missing managed database exclusions or existing app role isolation'
+        }
     } elseif ($args[-1] -eq 'testapp') {
         if ($sql -notmatch 'GRANT USAGE, CREATE ON SCHEMA public TO "testapp-id"') { throw 'Missing schema grant' }
     } else { throw 'Wrong database' }
@@ -231,6 +251,25 @@ foreach ($offset in @(1, 2)) {
     if ($global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'PostgreSQL failure left firewall or token behind' }
 }
 $global:failPsql = 0
+foreach ($failSetup in @($true, $false)) {
+    $global:failCleanup = $true
+    $global:cleanupWarnings = @()
+    if ($failSetup) { $global:failPsql = $global:psqlCalls + 1 }
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'Firewall cleanup failure was accepted'
+    } catch {
+        $expected = if ($failSetup) { 'PostgreSQL database and login setup failed' } else { 'Azure command failed' }
+        if ($_ -notmatch $expected) { throw }
+    }
+    if ($global:firewall.Count -ne 1 -or $env:PGPASSWORD -or $global:cleanupWarnings.Count -ne 1 -or
+        $global:cleanupWarnings[0] -notlike "*$($global:firewall[0])*shared-pg-123*may remain open*") {
+        throw 'Firewall cleanup failure was not reported'
+    }
+    $global:firewall = @()
+    $global:failPsql = 0
+    $global:failCleanup = $false
+}
 $global:state.policies += @{ id = 2; name = 'main'; type = 'branch' }
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:state.policies.Count -ne 1 -or $global:state.policies[0].name -ne 'v*') { throw 'Unexpected production policy remains' }
