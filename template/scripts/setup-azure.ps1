@@ -88,6 +88,14 @@ if ($plan.Count -ne 1 -or -not $plan[0].id -or -not $plan[0].location) { throw '
 $servers = @(Read-Az @('postgres', 'flexible-server', 'list', '--resource-group', $sharedGroup))
 $server = @($servers | Where-Object { $_.name -clike "$SharedPrefix-pg-*" })
 if ($server.Count -ne 1 -or -not $server[0].fullyQualifiedDomainName) { throw 'Expected exactly one shared PostgreSQL server.' }
+$queryStoreMessage = 'Query Store is on for the shared server; turn it off (pg_qs.query_capture_mode = none) before app set-up.'
+try {
+    $queryCaptureMode = Read-Az @('postgres', 'flexible-server', 'parameter', 'show', '--resource-group', $sharedGroup,
+        '--server-name', $server[0].name, '--name', 'pg_qs.query_capture_mode')
+} catch {
+    throw $queryStoreMessage
+}
+if ($queryCaptureMode.value -cne 'none') { throw $queryStoreMessage }
 $insights = Read-Az @('monitor', 'app-insights', 'component', 'show', '--resource-group', $sharedGroup, '--app', "$SharedPrefix-insights")
 if (-not $insights.connectionString) { throw 'Shared Application Insights connection string is missing.' }
 $groupId = "/subscriptions/$($account.id)/resourceGroups/$group"
@@ -312,10 +320,10 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$identity');
 DO `$setup`$
 BEGIN
   IF EXISTS (
-    SELECT 1 FROM pg_database WHERE datallowconn AND datname NOT IN ('$database', 'azure_maintenance')
+    SELECT 1 FROM pg_database WHERE datallowconn AND datname NOT IN ('$database', 'azure_sys', 'azure_maintenance')
       AND has_database_privilege('$identity', oid, 'CONNECT')
   ) THEN
-    RAISE EXCEPTION 'App role already has access to another database, including azure_sys';
+    RAISE EXCEPTION 'App role already has access to another database';
   END IF;
 END
 `$setup`$;

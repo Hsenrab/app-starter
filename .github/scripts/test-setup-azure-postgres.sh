@@ -103,10 +103,6 @@ expect_failure() {
   grep -Fq "$message" "$tmp/output"
 }
 
-# PUBLIC access to azure_sys must fail even when the identity is newly created.
-expect_failure 'App role already has access to another database'
-psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$azure_sys\" FROM PUBLIC" >/dev/null
-
 psql -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$other\"" >/dev/null
 expect_failure 'Another database permits PUBLIC connections'
 psql -X -v ON_ERROR_STOP=1 -c "DROP DATABASE \"$other\"" >/dev/null
@@ -126,15 +122,15 @@ BEGIN
   IF NOT has_database_privilege('$app-id', '$app', 'CONNECT')
      OR has_database_privilege('$app-id', '$other', 'CONNECT')
      OR has_database_privilege('$other-id', '$app', 'CONNECT')
-     OR has_database_privilege('$app-id', '$azure_sys', 'CONNECT') THEN
+     OR NOT has_database_privilege('$app-id', '$azure_sys', 'CONNECT') THEN
     RAISE EXCEPTION 'Database isolation failed';
   END IF;
 END
 \$\$;
 SQL
-psql -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE \"$azure_sys\" TO \"$app-id\"" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE \"$other\" TO \"$app-id\"" >/dev/null
 expect_failure 'App role already has access to another database'
-psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$azure_sys\" FROM \"$app-id\"" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$other\" FROM \"$app-id\"" >/dev/null
 psql -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE \"$app\" TO \"$other-id\"" >/dev/null
 expect_failure 'Another app role already has access to this database'
 psql -X -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE \"$app\" FROM \"$other-id\"" >/dev/null

@@ -71,7 +71,12 @@ assert rule["name"] == (
 )
 assert rule["dependsOn"] == [f"[resourceId('{server_type}', {server_name})]"]
 assert rule["properties"] == {"startIpAddress": "0.0.0.0", "endIpAddress": "0.0.0.0"}
+[query_store] = [r for r in template["resources"] if r["type"] == server_type + "/configurations"]
+assert query_store["name"] == f"[format('{{0}}/{{1}}', {server_name}, 'pg_qs.query_capture_mode')]"
+assert query_store["dependsOn"] == [f"[resourceId('{server_type}', {server_name})]"]
+assert query_store["properties"] == {"value": "none", "source": "user-override"}
 print("Shared PostgreSQL Azure-services firewall rule is configured")
+print("Shared PostgreSQL Query Store is disabled")
 PY
 # area: checks
 if command -v pwsh >/dev/null 2>&1; then

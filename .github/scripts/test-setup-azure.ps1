@@ -13,6 +13,8 @@ $global:psqlCalls = 0
 $global:firewall = @()
 $global:waited = $false
 $global:failCleanup = $false
+$global:queryCaptureMode = 'none'
+$global:failQueryParameter = $false
 $global:cleanupWarnings = @()
 $global:state = @{
     environment = $false
@@ -41,6 +43,13 @@ function az {
         'appservice plan' { @(@{ name = 'shared-plan'; id = '/plan'; location = 'Sweden Central' }) }
         'postgres flexible-server' {
             if ($args[2] -eq 'list') { @(@{ name = 'shared-pg-123'; fullyQualifiedDomainName = 'server.example' }) }
+            elseif ($args[2] -eq 'parameter' -and $args[3] -eq 'show') {
+                if ($args[([array]::IndexOf($args, '--resource-group') + 1)] -ne 'shared-shared-rg' -or
+                    $args[([array]::IndexOf($args, '--server-name') + 1)] -ne 'shared-pg-123' -or
+                    $args[([array]::IndexOf($args, '--name') + 1)] -ne 'pg_qs.query_capture_mode') { throw 'Wrong Query Store parameter' }
+                if ($global:failQueryParameter) { $global:LASTEXITCODE = 1; return }
+                @{ value = $global:queryCaptureMode }
+            }
             elseif ($args[2] -eq 'firewall-rule') {
                 if ($args[([array]::IndexOf($args, '--server-name') + 1)] -ne 'shared-pg-123' -or
                     $args -contains '--rule-name') { throw 'Wrong firewall arguments' }
@@ -158,9 +167,11 @@ function psql {
         if ($sql -notmatch 'pgaadauth_create_principal_with_oid' -or $sql -notmatch 'REVOKE ALL ON DATABASE "testapp" FROM PUBLIC' -or
             $sql -notmatch 'has_database_privilege' -or $sql -notmatch 'CREATE DATABASE') { throw 'Missing database isolation or provisioning' }
         if ($sql -notmatch "datname NOT IN \('testapp', 'azure_sys', 'azure_maintenance'\)" -or
-            $sql -notmatch "datname NOT IN \('testapp', 'azure_maintenance'\)" -or
             $sql -notmatch "(?s)REVOKE ALL ON DATABASE .*right\(r.rolname, 3\) = '-id'.*r.rolname <> 'testapp-id'.*has_database_privilege\(r.oid, 'testapp', 'CONNECT'\).*GRANT CONNECT") {
             throw 'Missing managed database exclusions or existing app role isolation'
+        }
+        if ([regex]::Matches($sql, "datname NOT IN \('testapp', 'azure_sys', 'azure_maintenance'\)").Count -ne 2) {
+            throw 'Both database audits must exclude managed databases'
         }
     } elseif ($args[-1] -eq 'testapp') {
         if ($sql -notmatch 'GRANT USAGE, CREATE ON SCHEMA public TO "testapp-id"') { throw 'Missing schema grant' }
@@ -220,6 +231,19 @@ try {
 }
 if ($global:changes.Count -ne 0) { throw 'Cancellation changed resources' }
 $global:answer = 'yes'
+foreach ($mode in @('all', '', 'unreadable')) {
+    $global:queryCaptureMode = $mode
+    $global:failQueryParameter = $mode -eq 'unreadable'
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'Unsafe Query Store configuration was accepted'
+    } catch {
+        if ($_ -notlike '*Query Store is on for the shared server; turn it off (pg_qs.query_capture_mode = none) before app set-up.*') { throw }
+    }
+    if ($global:changes.Count -ne 0 -or $global:psqlCalls -ne 0) { throw 'Unsafe Query Store configuration changed resources' }
+}
+$global:queryCaptureMode = 'none'
+$global:failQueryParameter = $false
 $global:state.app = $true
 foreach ($notes in @('', 'app-starter setup-azure: other/repo')) {
     $global:state.appNotes = $notes
