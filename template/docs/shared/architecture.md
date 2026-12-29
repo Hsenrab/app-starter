@@ -61,6 +61,8 @@ flowchart TB
 | Deploy | Backup → infrastructure → database changes → code → "does it load and sign in" check. A failed backup stops it |
 | Restore | Restores the whole server to a new copy; take the one app's database from it. Hand exports cover a single app |
 
+Query Store stays off on the shared server; set-up checks that it is off and holds no data.
+
 ---
 
 ## 4. Code layout

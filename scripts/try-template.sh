@@ -71,12 +71,16 @@ assert rule["name"] == (
 )
 assert rule["dependsOn"] == [f"[resourceId('{server_type}', {server_name})]"]
 assert rule["properties"] == {"startIpAddress": "0.0.0.0", "endIpAddress": "0.0.0.0"}
+[query_store] = [r for r in template["resources"] if r["type"] == server_type + "/configurations"]
+assert query_store["name"] == f"[format('{{0}}/{{1}}', {server_name}, 'pg_qs.query_capture_mode')]"
+assert query_store["dependsOn"] == [f"[resourceId('{server_type}', {server_name})]"]
+assert query_store["properties"] == {"value": "none", "source": "user-override"}
 print("Shared PostgreSQL Azure-services firewall rule is configured")
+print("Shared PostgreSQL Query Store is disabled")
 PY
 # area: checks
 if command -v pwsh >/dev/null 2>&1; then
-  pwsh -NoProfile -File "$root/.github/scripts/test-setup-azure.ps1" \
-    -Script "$root/template/scripts/setup-azure.ps1"
+  bash "$root/.github/scripts/test-setup-azure-postgres.sh"
   SHARED_INFRA_SCRIPT="$root/shared-infra/deploy.ps1" pwsh -NoProfile -Command '
     function az { throw "Dry run must not call Azure" }
     $output = & $env:SHARED_INFRA_SCRIPT -NamePrefix myapps -AlertEmail me@example.com 6>&1 | Out-String
