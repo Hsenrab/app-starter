@@ -216,7 +216,8 @@ gh() {
         jq -n --arg number "$number" --arg scenario "$SCENARIO" --arg cursor "$cursor" '
           def task($n): {number:$n, state:"OPEN", issueType:{name:"Task"}, repository:{nameWithOwner:"owner/repo"}, assignees:{totalCount:0}};
           {data:{repository:{issue:{subIssues:{
-            nodes: (if $number == "14" then [(task(50) | .state="CLOSED")]
+            nodes: (if $number == "12" then (if $scenario == "epic_check_feature" then [task(57)] else [] end)
+                    elif $number == "14" then [(task(50) | .state="CLOSED")]
                     elif $number == "16" and $cursor == "" then
                       [task(51), task(52), (task(53) | .assignees.totalCount=1), task(54)]
                     elif $number == "16" then (if $scenario == "epic_next_feature" or $scenario == "epic_fallback" then [] else [task(55)] end)
@@ -444,11 +445,13 @@ contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
 # area: task-chain
 run epic
 contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
-contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
-contains "$CALLS" 'comment repos/owner/repo/issues/56/comments body=Started automatically: next feature after #21 (feature #10) was finished.'
+contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
+contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Started automatically: next feature after #21 (feature #10) was finished.'
 [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected epic writes:"; cat "$CALLS"; exit 1; }
 run epic_next_feature
 contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
+run epic_check_feature
+contains "$CALLS" 'assign repos/owner/repo/issues/57/assignees'
 run epic_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 contains "$CALLS" 'comment repos/owner/repo/issues/40/comments body=Started automatically after #21 was completed (it was blocking this task).'
@@ -460,17 +463,17 @@ run epic_open_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected open-feature fallback writes"; cat "$CALLS"; exit 1; }
 run epic_already_commented
-contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
+contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
 [[ $(grep -c '^comment repos/owner/repo/issues/10/' "$CALLS" || true) == 0 ]]
 run epic true
 no_changes
-contains "$tmp/output" 'Would assign #56 to Copilot'
+contains "$tmp/output" 'Would assign #55 to Copilot'
 for scenario in epic_missing_current epic_remote_parent; do
   run "$scenario"
   [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected epic assignment"; cat "$CALLS"; exit 1; }
 done
 run epic_limit
-contains "$CALLS" 'comment repos/owner/repo/issues/56/comments body=Waiting: Copilot already has 5 tasks'
+contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Waiting: Copilot already has 5 tasks'
 if run epic_label_error 2>"$tmp/error"; then echo "Invalid feature labels were accepted"; exit 1; fi
 contains "$tmp/error" 'Invalid labels'
 [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Assigned after invalid feature labels"; cat "$CALLS"; exit 1; }
