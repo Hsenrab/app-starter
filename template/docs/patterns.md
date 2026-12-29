@@ -299,12 +299,15 @@ part_labels = [
 
 ```django
 {% include "shared/patterns/bar.html" with flags=parts_done labels=part_labels label="Artist" only %}
+{% include "shared/patterns/bar.html" with flags=parts_done labels=part_labels label="Artist" show_part_prefix=False only %}
 ```
 
 Tap, click or press Enter or Space on a labelled segment to open its label;
 press it again, press Escape or choose elsewhere to close it. Missing labels
 leave their segments unchanged. Smooth and mini bars ignore labels; automatic
 bars hide them when there is too little space for segments. Labels do not print.
+Popup headings start with `Part N · ` by default. Pass `show_part_prefix=False`
+to show only the title; screen readers still hear the part's position and status.
 
 ## Status label
 
