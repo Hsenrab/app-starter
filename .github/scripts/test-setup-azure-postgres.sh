@@ -103,6 +103,22 @@ expect_failure() {
   grep -Fq "$message" "$tmp/output"
 }
 
+psql -X -v ON_ERROR_STOP=1 -d "$azure_sys" <<'SQL' >/dev/null
+CREATE SCHEMA query_store;
+CREATE TABLE query_store.query_texts_view (query_sql_text text);
+CREATE TABLE query_store.qs_view (query_sql_text text);
+SQL
+psql -X -v ON_ERROR_STOP=1 -d "$azure_sys" -f "$tmp/azure_sys.sql" >/dev/null
+for view in query_texts_view qs_view; do
+  psql -X -v ON_ERROR_STOP=1 -d "$azure_sys" -c "INSERT INTO query_store.$view VALUES ('SELECT 1')" >/dev/null
+  if psql -X -v ON_ERROR_STOP=1 -d "$azure_sys" -f "$tmp/azure_sys.sql" >"$tmp/output" 2>&1; then
+    echo "Expected setup to fail: retained Query Store data in $view" >&2
+    exit 1
+  fi
+  grep -Fq 'Query Store has retained data' "$tmp/output"
+  psql -X -v ON_ERROR_STOP=1 -d "$azure_sys" -c "DELETE FROM query_store.$view" >/dev/null
+done
+
 psql -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$other\"" >/dev/null
 expect_failure 'Another database permits PUBLIC connections'
 psql -X -v ON_ERROR_STOP=1 -c "DROP DATABASE \"$other\"" >/dev/null

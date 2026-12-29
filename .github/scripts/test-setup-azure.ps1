@@ -163,7 +163,9 @@ function psql {
     if ($args -notcontains 'ON_ERROR_STOP=1' -or $args -notcontains '--no-psqlrc' -or
         $env:PGPASSWORD -ne 'test-token' -or $env:PGSSLMODE -ne 'verify-full' -or
         $global:firewall.Count -ne 1 -or -not $global:waited) { throw 'Unsafe psql invocation' }
-    if ($args[-1] -eq 'postgres') {
+    if ($args[-1] -eq 'azure_sys') {
+        if ($sql -notmatch 'query_store.query_texts_view' -or $sql -notmatch 'query_store.qs_view') { throw 'Missing retained Query Store data check' }
+    } elseif ($args[-1] -eq 'postgres') {
         if ($sql -notmatch 'pgaadauth_create_principal_with_oid' -or $sql -notmatch 'REVOKE ALL ON DATABASE "testapp" FROM PUBLIC' -or
             $sql -notmatch 'has_database_privilege' -or $sql -notmatch 'CREATE DATABASE') { throw 'Missing database isolation or provisioning' }
         if ($sql -notmatch "datname NOT IN \('testapp', 'azure_sys', 'azure_maintenance'\)" -or
@@ -259,7 +261,7 @@ $global:state.app = $false
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:state.variables.Count -ne 10 -or $global:state.variables.DATABASE_NAME -ne 'testapp') { throw 'Missing deployment variables' }
 if ($global:state.roles.Count -ne 2 -or $global:state.policies.Count -ne 1) { throw 'Wrong roles or policies' }
-if ($global:psqlCalls -ne 2 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Database setup or cleanup failed' }
+if ($global:psqlCalls -ne 3 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Database setup or cleanup failed' }
 if (@($global:state.roles | Where-Object {
     ($_.roleDefinitionName -eq 'Contributor' -and $_.scope -eq '/subscriptions/subscription/resourceGroups/testapp-rg') -or
     ($_.roleDefinitionName -eq 'shared-plan-join' -and $_.scope -eq '/plan')
@@ -267,22 +269,23 @@ if (@($global:state.roles | Where-Object {
 $global:changes = @()
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if ($global:changes.Count -ne 0) { throw "Second run changed resources: $($global:changes -join ', ')" }
-if ($global:psqlCalls -ne 4 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Repeat database setup or cleanup failed' }
-foreach ($offset in @(1, 2)) {
+if ($global:psqlCalls -ne 6 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Repeat database setup or cleanup failed' }
+foreach ($offset in @(1, 2, 3)) {
     $global:failPsql = $global:psqlCalls + $offset
     try {
         & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
         throw 'PostgreSQL failure was accepted'
     } catch {
-        if ($_ -notmatch 'PostgreSQL .* failed') { throw }
+        if ($_ -notmatch 'PostgreSQL .* failed|Query Store retained data check failed') { throw }
     }
+    if ($offset -eq 1 -and $global:psqlCalls -ne $global:failPsql) { throw 'Setup continued after the Query Store data check failed' }
     if ($global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'PostgreSQL failure left firewall or token behind' }
 }
 $global:failPsql = 0
 foreach ($failSetup in @($true, $false)) {
     $global:failCleanup = $true
     $global:cleanupWarnings = @()
-    if ($failSetup) { $global:failPsql = $global:psqlCalls + 1 }
+    if ($failSetup) { $global:failPsql = $global:psqlCalls + 2 }
     try {
         & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
         throw 'Firewall cleanup failure was accepted'

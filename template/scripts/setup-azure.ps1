@@ -294,6 +294,17 @@ try {
     $env:PGSSLMODE = 'verify-full'
     $psqlArgs = @('--no-psqlrc', '--no-password', '--set', 'ON_ERROR_STOP=1',
         '--host', $server[0].fullyQualifiedDomainName, '--username', $user.userPrincipalName)
+    $queryStoreSql = @"
+DO `$setup`$
+BEGIN
+  IF EXISTS (SELECT 1 FROM query_store.query_texts_view) OR EXISTS (SELECT 1 FROM query_store.qs_view) THEN
+    RAISE EXCEPTION 'Query Store has retained data; as the server admin, run SELECT query_store.qs_reset(); in azure_sys (this permanently deletes it), then rerun setup';
+  END IF;
+END
+`$setup`$;
+"@
+    $queryStoreSql | & psql @psqlArgs --dbname azure_sys
+    if ($LASTEXITCODE -ne 0) { throw 'Query Store retained data check failed.' }
     $sql = @"
 REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
 REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
