@@ -57,6 +57,25 @@ def test_static_settings_for_azure_and_local(monkeypatch):
 
 @pytest.mark.django_db
 def test_content_security_policy_on_pages(client):
+    from config import app_settings
+
+    expected = {
+        "default-src": ["'self'"],
+        "script-src": ["'self'"],
+        "style-src": ["'self'"],
+        "style-src-attr": ["'unsafe-inline'"],
+        "img-src": ["'self'"],
+        "font-src": ["'self'"],
+        "connect-src": ["'self'"],
+        "worker-src": ["'self'"],
+        "frame-ancestors": ["'none'"],
+        "form-action": ["'self'"],
+        "base-uri": ["'self'"],
+        "object-src": ["'none'"],
+    }
+    for directive, sources in getattr(app_settings, "CSP_ADDITIONS", {}).items():
+        expected[directive].extend(sources)
+
     client.post("/dev/people/", {"email": "owner@example.invalid"})
     for path in ("/", "/example/", "/dev/patterns/", "/missing/"):
         response = client.get(path)
@@ -65,26 +84,16 @@ def test_content_security_policy_on_pages(client):
             for directive in response["Content-Security-Policy"].split("; ")
             if (parts := directive.split())
         }
-        assert directives == {
-            "default-src": ["'self'"],
-            "script-src": ["'self'"],
-            "style-src": ["'self'"],
-            "style-src-attr": ["'unsafe-inline'"],
-            "img-src": ["'self'"],
-            "font-src": ["'self'"],
-            "connect-src": ["'self'"],
-            "worker-src": ["'self'"],
-            "frame-ancestors": ["'none'"],
-            "form-action": ["'self'"],
-            "base-uri": ["'self'"],
-            "object-src": ["'none'"],
-        }
+        assert directives == expected
         assert "Content-Security-Policy-Report-Only" not in response
 
 
-def test_content_security_policy_app_additions(monkeypatch):
+@pytest.mark.parametrize("existing_setting", [True, False])
+def test_content_security_policy_app_additions(monkeypatch, existing_setting):
     from config import app_settings
 
+    if not existing_setting:
+        monkeypatch.delattr(app_settings, "CSP_ADDITIONS", raising=False)
     additions = {
         "script-src": ["https://scripts.example.invalid"],
         "worker-src": ["blob:"],
@@ -94,7 +103,7 @@ def test_content_security_policy_app_additions(monkeypatch):
         "style-src": ["https://styles.example.invalid"],
         "style-src-attr": ["https://styles.example.invalid"],
     }
-    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", additions)
+    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", additions, raising=False)
     monkeypatch.setattr(app_settings, "SECURE_CSP", {}, raising=False)
     monkeypatch.setattr(app_settings, "MIDDLEWARE", [], raising=False)
     config = load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
@@ -131,7 +140,9 @@ def test_content_security_policy_rejects_unsafe_additions(
 ):
     from config import app_settings
 
-    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", {directive: [source]})
+    monkeypatch.setattr(
+        app_settings, "CSP_ADDITIONS", {directive: [source]}, raising=False
+    )
     with pytest.raises(ImproperlyConfigured, match="Invalid CSP source"):
         load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
 
