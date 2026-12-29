@@ -216,7 +216,8 @@ gh() {
         jq -n --arg number "$number" --arg scenario "$SCENARIO" --arg cursor "$cursor" '
           def task($n): {number:$n, state:"OPEN", issueType:{name:"Task"}, repository:{nameWithOwner:"owner/repo"}, assignees:{totalCount:0}};
           {data:{repository:{issue:{subIssues:{
-            nodes: (if $number == "14" then [(task(50) | .state="CLOSED")]
+            nodes: (if $number == "12" then (if $scenario == "epic_check_feature" then [task(57)] else [] end)
+                    elif $number == "14" then [(task(50) | .state="CLOSED")]
                     elif $number == "16" and $cursor == "" then
                       [task(51), task(52), (task(53) | .assignees.totalCount=1), task(54)]
                     elif $number == "16" then (if $scenario == "epic_next_feature" or $scenario == "epic_fallback" then [] else [task(55)] end)
@@ -266,7 +267,7 @@ gh() {
                   elif $number == "60" and $scenario == "cross_feature_check" then [{"name":"check-with-me"}]
                   elif $number == "11" and ($scenario | startswith("cross_")) then []
                   elif $number == "33" or $number == "51" or ($scenario | startswith("epic")) and $number == "11" then [{"name":"hold"}]
-                  elif $number == "34" or $number == "52" then [{"name":"waiting-for-me"}]
+                  elif $number == "34" or $number == "52" then [{"name":"hold"}]
                   elif ($scenario | startswith("epic")) and $number == "12" then (if $cursor == "" then [] else [{"name":"check-with-me"}] end)
                   elif ($scenario | startswith("epic")) then []
                   elif ($number | tonumber) >= 30 or (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario)) then []
@@ -431,11 +432,13 @@ no_changes
 contains "$tmp/output" 'Would assign #30 to Copilot (base branch: main).'
 if grep -Fq 'Would assign #31' "$tmp/output"; then echo "Started more than one task"; exit 1; fi
 
-for scenario in cross_feature_closed cross_feature_hold cross_feature_check cross_feature_epic cross_feature_remote epic_remote_fallback; do
+for scenario in cross_feature_closed cross_feature_hold cross_feature_epic cross_feature_remote epic_remote_fallback; do
   run "$scenario"
   [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Ineligible fallback feature: $scenario"; cat "$CALLS"; exit 1; }
   contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
 done
+run cross_feature_check
+contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
 run cross_feature_valid
 contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
 
@@ -447,6 +450,8 @@ contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Started auto
 [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected epic writes:"; cat "$CALLS"; exit 1; }
 run epic_next_feature
 contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
+run epic_check_feature
+contains "$CALLS" 'assign repos/owner/repo/issues/57/assignees'
 run epic_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 contains "$CALLS" 'comment repos/owner/repo/issues/40/comments body=Started automatically after #21 was completed (it was blocking this task).'

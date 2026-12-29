@@ -1,8 +1,8 @@
 # Task-chain automation
 
 When a Task is closed as completed, the workflow looks at its parent Feature's
-sub-issues in order and starts the first open, unassigned Task without `hold`
-or `waiting-for-me`. It waits if Copilot already has five open tasks in this
+sub-issues in order and starts the first open, unassigned Task without `hold`.
+It waits if Copilot already has five open tasks in this
 repository by default. Set the repository variable `COPILOT_MAX_TASKS` to a
 whole number of at least 1 to change that limit; an invalid value stops the
 chain. It only advances local Task and Feature issues. Next-task jobs are
@@ -10,7 +10,7 @@ queued without blocking pull request review jobs, so each completed Task
 closure is processed. Once no open Task sub-issues remain, it comments on
 the Feature once. If no directly unblocked task can start, it then looks at
 later Features in the same Epic's sub-issue order, skipping closed Features and
-those labelled `hold` or `check-with-me`. It starts the first eligible Task in
+those labelled `hold`. It starts the first eligible Task in
 the first Feature where one can start.
 The assignment uses `main` by default; set the repository variable
 `TASK_BASE_BRANCH` to use another base branch.
@@ -19,8 +19,8 @@ Tasks can use GitHub's **Blocked by** relationships to name prerequisites. The
 chain skips a task while any blocker is open; closed blockers do not prevent
 assignment. If no task in the same Feature can start, the chain starts the
 first eligible local Task directly unblocked by the completed Task, in issue
-number order. Its Feature must be open and have neither `hold` nor
-`check-with-me`. The blocker fallback stays within the current Epic, or between
+number order. Its Feature must be open and not labelled `hold`. The blocker
+fallback stays within the current Epic, or between
 Features with no parent when the current Feature has no parent.
 It starts at most one task per completion, subject to the configured limit.
 If open tasks remain but none can start, it waits without
@@ -106,13 +106,11 @@ uses its built-in token for checks. Before expiry, create a replacement token
 with the same repository access and permissions, update the environment secret,
 and revoke the old token.
 
-To keep a task from being started, add the `hold` label to it. Add `hold` or
-`check-with-me` to a Feature to prevent the chain starting its tasks when
-advancing through its Epic. Remove the label
-when it is ready; another completed task or a manually dispatched run is needed
-to trigger the chain again. To leave a finished task for Hannah to try and
-merge, add `check-with-me` to its issue or pull request; the chain still
-reviews it and requests any fix round.
+To keep a Task or Feature from starting, add the `hold` label to it. Remove
+`hold` when it is ready; another completed task or a manually dispatched run is
+needed to trigger the chain again. For a visual change, add `check-with-me` to
+the pull request or a closing issue to stop auto-merge; the chain still reviews
+it and requests any fix round.
 
 ## Task chain doesn't react
 
