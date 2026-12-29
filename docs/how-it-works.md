@@ -64,3 +64,8 @@ script runs it as a Python module, without requiring its executable on PATH.
 
 The shared progress bar can count completed parts against a separate target
 while showing one labelled segment per part.
+
+## HOW-07 Azure CLI in the dev container
+
+Generated dev containers include a pinned Azure CLI. Optional sign-in data lives
+in a named volume so it persists across container rebuilds.
