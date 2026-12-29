@@ -13,6 +13,7 @@ from django.middleware.csp import ContentSecurityPolicyMiddleware
 from django.template import engines
 from django.template.loader import render_to_string
 from django.test import RequestFactory
+
 from shared.ui.views import pick_list_context
 
 pytestmark = [pytest.mark.area_pages, pytest.mark.starter_only]
