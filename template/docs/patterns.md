@@ -4,6 +4,24 @@ Follow the [shared style guide](shared/style-guide.md) for the look and page rul
 See `/dev/patterns/` in development for examples. Use the shared stylesheet;
 do not copy the CSS into an app.
 
+## A page's own CSS and scripts
+
+For a page such as yonder's map, use the `head` and `scripts` blocks to load
+its own static files:
+
+```django
+{% extends "shared/base.html" %}
+{% load static %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'map/map.css' %}">
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{% static 'map/map.js' %}"></script>
+{% endblock %}
+```
+
 ## Heading font
 
 The app's `app.css` sets `--font-heading`, just as it sets `--accent`. To
