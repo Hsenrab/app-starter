@@ -239,8 +239,10 @@ function Test-Preview {
 }
 $oldFormat = $global:oidc
 $newFormat = @{ use_default = $true; use_immutable_subject = $true; sub_claim_prefix = 'repo:owner@1/repo@2' }
+$newDefaultFormat = @{ use_default = $true; use_immutable_subject = $false; sub_claim_prefix = 'repo:owner@1/repo@2' }
 Test-Preview $oldFormat $oldSubject
 Test-Preview $newFormat $newSubject
+Test-Preview $newDefaultFormat $newSubject
 Test-Preview @{ use_default = $false; include_claim_keys = @('repo', 'context'); sub_claim_prefix = 'repo:owner@1/repo@2' } $newSubject
 Test-Preview @{ use_default = $false; include_claim_keys = @('context', 'repo'); sub_claim_prefix = 'repo:owner/repo' } 'environment:production:repo:owner/repo'
 foreach ($unclear in @(
@@ -316,7 +318,8 @@ if (@($global:state.roles | Where-Object {
     ($_.roleDefinitionName -eq 'shared-plan-join' -and $_.scope -eq '/plan')
 }).Count -ne 2) { throw 'Wrong role scopes' }
 $global:changes = @()
-& $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+$repeatOutput = & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply 6>&1 | Out-String
+if (-not $repeatOutput.Contains("credential trusts $oldSubject.")) { throw 'Repeat run did not print the trusted subject' }
 if ($global:changes.Count -ne 0) { throw "Second run changed resources: $($global:changes -join ', ')" }
 if ($global:psqlCalls -ne 6 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Repeat database setup or cleanup failed' }
 foreach ($offset in @(1, 2, 3)) {
@@ -363,16 +366,20 @@ try {
 }
 if ($global:changes.Count -ne 0) { throw 'Unsafe federation changed resources' }
 $global:badCredential = $false
-$global:oidc = $newFormat
+$global:oidc = $newDefaultFormat
 $global:expectedSubject = $newSubject
 $global:credentialName = 'added-by-hand'
-try {
-    & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
-    throw 'Credential not created by setup was replaced'
-} catch {
-    if ($_ -notmatch 'other federated credentials') { throw }
+foreach ($credentialSubject in @($oldSubject, $newSubject)) {
+    $global:credentialSubject = $credentialSubject
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'Credential not created by setup was accepted'
+    } catch {
+        if ($_ -notmatch 'other federated credentials') { throw }
+    }
+    if ($global:changes.Count -ne 0) { throw 'Credential not created by setup changed resources' }
 }
-if ($global:changes.Count -ne 0) { throw 'Credential not created by setup changed resources' }
+$global:credentialSubject = $oldSubject
 $global:credentialName = 'github-production'
 & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
 if (($global:changes -join ',') -cne 'credential update' -or $global:credentialSubject -cne $newSubject) { throw 'Out-of-date subject was not replaced' }

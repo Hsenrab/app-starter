@@ -46,8 +46,8 @@ function Get-DeploySubject {
     $ids = "repo:$($repository.owner.login)@$($repository.owner.id)/$($repository.name)@$($repository.id)"
     $prefix = [string] $oidc.sub_claim_prefix
     if (($prefix -cne $names -and $prefix -cne $ids) -or
-        ($null -ne $oidc.use_immutable_subject -and $oidc.use_immutable_subject -ne ($prefix -ceq $ids))) {
-        throw "Cannot tell which sign-in subject format GitHub uses for $Repo. $check sub_claim_prefix must be $names or $ids and agree with use_immutable_subject."
+        ($oidc.use_immutable_subject -eq $true -and $prefix -cne $ids)) {
+        throw "Cannot tell which sign-in subject format GitHub uses for $Repo. $check sub_claim_prefix must be $names or $ids; use_immutable_subject requires IDs."
     }
     if ($oidc.use_default -eq $true) { return "$($prefix):environment:production" }
     $keys = @($oidc.include_claim_keys)
@@ -146,7 +146,7 @@ if ($apps.Count -eq 1) {
     $credentials = @(Read-Az @('ad', 'app', 'federated-credential', 'list', '--id', $registration.appId))
     if (@($credentials | Where-Object {
         $_.issuer -cne 'https://token.actions.githubusercontent.com' -or
-        ($_.subject -cne $subject -and $_.name -cne 'github-production') -or
+        $_.name -cne 'github-production' -or
         @($_.audiences).Count -ne 1 -or $_.audiences[0] -cne 'api://AzureADTokenExchange'
     }).Count -gt 0 -or $credentials.Count -gt 1) {
         throw "$appRegistration has other federated credentials; remove them before continuing."
@@ -232,6 +232,8 @@ if ($credentials.Count -eq 0 -or $credentials[0].subject -cne $subject) {
         Remove-Item -LiteralPath $file -Force
     }
     Write-Host "Set the production-only federated credential to trust $subject."
+} else {
+    Write-Host "The production-only federated credential trusts $subject."
 }
 $principals = @(Read-Az @('ad', 'sp', 'list', '--filter', "appId eq '$($registration.appId)'"))
 if ($principals.Count -gt 1) { throw 'More than one service principal exists for the app registration.' }
