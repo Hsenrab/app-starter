@@ -117,7 +117,13 @@ the script before it changes anything. The script creates the app resource group
 deploy registration and the `production` environment and variables, and
 assigns Contributor on the app group and a custom read-and-join role on the
 shared plan. The database name is the app name with hyphens replaced by underscores.
-The preview makes no Azure or GitHub calls. The registration is marked with
+The preview makes no Azure calls and changes nothing; it reads the repository
+and its OIDC settings from GitHub and prints the sign-in subject it will trust.
+The subject is the one GitHub reports for the repository, with or without owner
+and repository IDs. Set-up stops if it cannot tell which, or if the subject is
+customised beyond `repo` with `context` or `environment`. A repeat run replaces
+an out-of-date subject on the `github-production` credential of a marked
+registration. The registration is marked with
 `app-starter setup-azure: OWNER/REPO` in its notes. An existing registration
 without the matching marker must be deleted, or another app name chosen, before
 applying. Existing registrations with other federated credentials or stored
