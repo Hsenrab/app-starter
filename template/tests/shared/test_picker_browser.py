@@ -59,6 +59,7 @@ def test_picker_ignores_out_of_order_responses(tmp_path):
                 context = pick_list_context(RequestFactory().get("/"))
                 form = render_to_string("shared/patterns/pick_list.html", context)
                 content = f"""<!doctype html><html><head>
+<meta name="htmx-config" content='{{"includeIndicatorStyles": false, "allowEval": false}}'>
 <style>.pick-list__choices {{ height: 40px; overflow: auto }}</style>
 <script src="/htmx.js"></script></head>
 <body>{form}<output id="result">starting</output>

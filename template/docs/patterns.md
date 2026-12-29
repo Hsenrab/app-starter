@@ -22,6 +22,29 @@ its own static files:
 {% endblock %}
 ```
 
+## Content Security Policy
+
+Every page enforces a Content Security Policy. Scripts, stylesheets, images,
+fonts, connections and workers default to the app's own origin. Inline style
+attributes are allowed for colour variables; inline scripts and `<style>`
+elements are not.
+
+Add sources in the app-owned `config/app_settings.py`. For example, yonder's
+map needs:
+
+```python
+CSP_ADDITIONS = {
+    "connect-src": ["https://tiles.openfreemap.org"],
+    "worker-src": ["blob:"],
+}
+```
+
+Additions are also supported for `script-src`, `img-src`, `font-src`,
+`style-src`, and `style-src-attr`. They extend rather than replace the starter
+policy. Script `'unsafe-inline'` and `'unsafe-eval'` are rejected at startup;
+`'unsafe-inline'` is accepted only for `style-src-attr`. HTMX uses the shared
+stylesheet for indicators instead of injecting a `<style>` element.
+
 ## Heading font
 
 The app's `app.css` sets `--font-heading`, just as it sets `--accent`. To

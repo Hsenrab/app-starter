@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from django.contrib.staticfiles.storage import staticfiles_storage
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.test import Client, override_settings
 
@@ -39,7 +40,8 @@ def test_static_settings_for_azure_and_local(monkeypatch):
     azure = load_settings(monkeypatch, AZURE_ENV)
     local = load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
     assert azure.STATIC_ROOT == local.STATIC_ROOT == ROOT / "staticfiles"
-    assert azure.MIDDLEWARE[0:2] == [
+    assert azure.MIDDLEWARE[0:3] == [
+        "django.middleware.csp.ContentSecurityPolicyMiddleware",
         "django.middleware.security.SecurityMiddleware",
         "whitenoise.middleware.WhiteNoiseMiddleware",
     ]
@@ -49,6 +51,78 @@ def test_static_settings_for_azure_and_local(monkeypatch):
         "whitenoise.storage.CompressedManifestStaticFilesStorage"
     )
     assert "staticfiles/" in (ROOT / ".gitignore").read_text().splitlines()
+
+
+@pytest.mark.django_db
+def test_content_security_policy_on_pages(client):
+    client.post("/dev/people/", {"email": "owner@example.invalid"})
+    for path in ("/", "/example/", "/dev/patterns/", "/missing/"):
+        response = client.get(path)
+        directives = {
+            parts[0]: parts[1:]
+            for directive in response["Content-Security-Policy"].split("; ")
+            if (parts := directive.split())
+        }
+        assert directives == {
+            "default-src": ["'self'"],
+            "script-src": ["'self'"],
+            "style-src": ["'self'"],
+            "style-src-attr": ["'unsafe-inline'"],
+            "img-src": ["'self'"],
+            "font-src": ["'self'"],
+            "connect-src": ["'self'"],
+            "worker-src": ["'self'"],
+            "frame-ancestors": ["'none'"],
+            "form-action": ["'self'"],
+            "base-uri": ["'self'"],
+            "object-src": ["'none'"],
+        }
+        assert "Content-Security-Policy-Report-Only" not in response
+
+
+def test_content_security_policy_app_additions(monkeypatch):
+    from config import app_settings
+
+    additions = {
+        "script-src": ["https://scripts.example.invalid"],
+        "worker-src": ["blob:"],
+        "connect-src": ["https://tiles.openfreemap.org"],
+        "img-src": ["https://images.example.invalid"],
+        "font-src": ["https://fonts.example.invalid"],
+        "style-src": ["https://styles.example.invalid"],
+        "style-src-attr": ["https://styles.example.invalid"],
+    }
+    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", additions)
+    monkeypatch.setattr(app_settings, "SECURE_CSP", {}, raising=False)
+    monkeypatch.setattr(app_settings, "MIDDLEWARE", [], raising=False)
+    config = load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
+    assert config.MIDDLEWARE == [
+        "django.middleware.csp.ContentSecurityPolicyMiddleware"
+    ]
+    for directive, sources in additions.items():
+        assert config.SECURE_CSP[directive][-1:] == sources
+    assert config.SECURE_CSP["script-src"][0] == "'self'"
+    assert config.SECURE_CSP["frame-ancestors"] == ["'none'"]
+
+
+@pytest.mark.parametrize(
+    ("directive", "source"),
+    [
+        ("script-src", "'unsafe-inline'"),
+        ("connect-src", "'unsafe-eval'"),
+        ("style-src", "'unsafe-inline'"),
+        ("script-src", "'strict-dynamic'"),
+        ("img-src", "https://example.invalid;script-src *"),
+    ],
+)
+def test_content_security_policy_rejects_unsafe_additions(
+    monkeypatch, directive, source
+):
+    from config import app_settings
+
+    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", {directive: [source]})
+    with pytest.raises(ImproperlyConfigured, match="Invalid CSP source"):
+        load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
 
 
 def test_collected_static_files_are_hashed_compressed_and_served(monkeypatch, tmp_path):
