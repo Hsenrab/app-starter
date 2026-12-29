@@ -18,7 +18,7 @@
    pushes do not create follow-up issues.
 3. When an issue is closed as completed, or the workflow is manually dispatched
    on `main`, it selects at most one task: the next in the same feature, or
-   an    eligible task that the completed task was blocking, or the next eligible
+   an eligible task that the completed task was blocking, or the next eligible
    feature in the same epic when the feature is finished. The `hold` label
    prevents starting a Task or Feature; `check-with-me` only stops auto-merge
    for visual changes. The per-repository task limit defaults to five and can
