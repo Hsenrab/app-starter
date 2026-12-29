@@ -22,8 +22,50 @@ if ($database -in @('postgres', 'template0', 'template1', 'azure_sys', 'azure_ma
 }
 $appRegistration = "$App-github-deploy"
 $registrationMarker = "app-starter setup-azure: $Repo"
-$subject = "repo:$($Repo):environment:production"
 $environmentApi = "repos/$Repo/environments/production"
+
+function Read-Gh {
+    param([string[]] $Arguments)
+    $result = & gh api @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "GitHub API command failed: $($Arguments -join ' ')" }
+    return (($result -join "`n") | ConvertFrom-Json)
+}
+
+# Builds the production subject from what GitHub reports for this repository; stops rather than guess.
+function Get-DeploySubject {
+    $endpoint = "repos/$Repo/actions/oidc/customization/sub"
+    $check = "Check that 'gh auth status' works, then check the output of 'gh api repos/$Repo' and 'gh api $endpoint'."
+    try {
+        $repository = Read-Gh @("repos/$Repo")
+        $oidc = Read-Gh @($endpoint)
+    } catch {
+        throw "Cannot tell which sign-in subject GitHub sends for $Repo. $check $_"
+    }
+    if ($repository.full_name -cne $Repo) { throw "Use the repository's exact GitHub name: $($repository.full_name)." }
+    $names = "repo:$($repository.full_name)"
+    $ids = "repo:$($repository.owner.login)@$($repository.owner.id)/$($repository.name)@$($repository.id)"
+    $prefix = [string] $oidc.sub_claim_prefix
+    if (($prefix -cne $names -and $prefix -cne $ids) -or
+        ($oidc.use_immutable_subject -eq $true -and $prefix -cne $ids)) {
+        throw "Cannot tell which sign-in subject format GitHub uses for $Repo. $check sub_claim_prefix must be $names or $ids; use_immutable_subject requires IDs."
+    }
+    if ($oidc.use_default -eq $true) { return "$($prefix):environment:production" }
+    $keys = @($oidc.include_claim_keys)
+    if ($oidc.use_default -eq $false -and $keys.Count -eq 2 -and $keys -ccontains 'repo' -and
+        ($keys -ccontains 'context' -or $keys -ccontains 'environment')) {
+        $parts = @{ repo = $prefix; context = 'environment:production'; environment = 'environment:production' }
+        return (($keys | ForEach-Object { $parts[$_] }) -join ':')
+    }
+    throw "Cannot build the sign-in subject for the OIDC customisation on $Repo. $check Set-up supports the default subject, or only the keys repo and context (or environment)."
+}
+
+$requiredCommands = if ($Apply) { @('az', 'gh', 'psql') } else { @('gh') }
+foreach ($command in $requiredCommands) {
+    if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
+        throw "$command is required."
+    }
+}
+$subject = Get-DeploySubject
 
 if (-not $Apply) {
     Write-Host "Dry run: prepare $group and $identity using shared resources in $sharedGroup."
@@ -32,12 +74,6 @@ if (-not $Apply) {
     Write-Host "Dry run: create database $database and its Entra login through a temporary firewall rule."
     Write-Host 'Use -Apply to make changes, then create the first release tag.'
     return
-}
-
-foreach ($command in @('az', 'gh', 'psql')) {
-    if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
-        throw "$command is required."
-    }
 }
 
 function Read-Az {
@@ -51,13 +87,6 @@ function Write-Az {
     param([string[]] $Arguments)
     & az @Arguments --output none
     if ($LASTEXITCODE -ne 0) { throw "Azure command failed: $($Arguments -join ' ')" }
-}
-
-function Read-Gh {
-    param([string[]] $Arguments)
-    $result = & gh api @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "GitHub API command failed: $($Arguments -join ' ')" }
-    return (($result -join "`n") | ConvertFrom-Json)
 }
 
 function Write-Gh {
@@ -80,8 +109,6 @@ $account = Read-Az @('account', 'show')
 if (-not $account.id -or -not $account.tenantId) { throw 'Select an Azure subscription with az login and az account set.' }
 Write-Host "Azure subscription: $($account.name) ($($account.id)), tenant $($account.tenantId); GitHub repository: $Repo."
 if ((Read-Host 'Continue with this subscription and repository? Type yes') -cne 'yes') { throw 'Setup cancelled.' }
-$repository = Read-Gh @("repos/$Repo")
-if ($repository.full_name -cne $Repo) { throw "Use the repository's exact GitHub name: $($repository.full_name)." }
 $plans = @(Read-Az @('appservice', 'plan', 'list', '--resource-group', $sharedGroup))
 $plan = @($plans | Where-Object { $_.name -ceq "$SharedPrefix-plan" })
 if ($plan.Count -ne 1 -or -not $plan[0].id -or -not $plan[0].location) { throw 'Expected exactly one shared App Service plan.' }
@@ -119,8 +146,8 @@ if ($apps.Count -eq 1) {
     $credentials = @(Read-Az @('ad', 'app', 'federated-credential', 'list', '--id', $registration.appId))
     if (@($credentials | Where-Object {
         $_.issuer -cne 'https://token.actions.githubusercontent.com' -or
-        $_.subject -cne $subject -or @($_.audiences).Count -ne 1 -or
-        $_.audiences[0] -cne 'api://AzureADTokenExchange'
+        $_.name -cne 'github-production' -or
+        @($_.audiences).Count -ne 1 -or $_.audiences[0] -cne 'api://AzureADTokenExchange'
     }).Count -gt 0 -or $credentials.Count -gt 1) {
         throw "$appRegistration has other federated credentials; remove them before continuing."
     }
@@ -189,7 +216,7 @@ if ($apps.Count -eq 0) {
     $credentials = @()
     Write-Host "Created app registration $appRegistration."
 }
-if ($credentials.Count -eq 0) {
+if ($credentials.Count -eq 0 -or $credentials[0].subject -cne $subject) {
     $file = [System.IO.Path]::GetTempFileName()
     try {
         $credential = @{
@@ -199,11 +226,14 @@ if ($credentials.Count -eq 0) {
             audiences = @('api://AzureADTokenExchange')
         }
         [System.IO.File]::WriteAllText($file, ($credential | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
-        Write-Az @('ad', 'app', 'federated-credential', 'create', '--id', $registration.appId, '--parameters', $file)
+        $action = if ($credentials.Count -eq 0) { @('create') } else { @('update', '--federated-credential-id', 'github-production') }
+        Write-Az (@('ad', 'app', 'federated-credential') + $action + @('--id', $registration.appId, '--parameters', $file))
     } finally {
         Remove-Item -LiteralPath $file -Force
     }
-    Write-Host 'Created production-only federated credential.'
+    Write-Host "Set the production-only federated credential to trust $subject."
+} else {
+    Write-Host "The production-only federated credential trusts $subject."
 }
 $principals = @(Read-Az @('ad', 'sp', 'list', '--filter', "appId eq '$($registration.appId)'"))
 if ($principals.Count -gt 1) { throw 'More than one service principal exists for the app registration.' }

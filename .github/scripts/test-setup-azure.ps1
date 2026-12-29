@@ -4,6 +4,14 @@ param([string] $Script)
 $ErrorActionPreference = 'Stop'
 $global:changes = @()
 $global:calls = 0
+$global:azCalls = 0
+$oldSubject = 'repo:owner/repo:environment:production'
+$newSubject = 'repo:owner@1/repo@2:environment:production'
+$global:oidc = @{ use_default = $true; use_immutable_subject = $false; sub_claim_prefix = 'repo:owner/repo' }
+$global:failOidc = $false
+$global:expectedSubject = $oldSubject
+$global:credentialName = 'github-production'
+$global:credentialSubject = $oldSubject
 $global:answer = 'yes'
 $global:failCommand = ''
 $global:badCredential = $false
@@ -34,6 +42,7 @@ function Read-Host { return $global:answer }
 
 function az {
     $global:calls++
+    $global:azCalls++
     $global:LASTEXITCODE = 0
     $command = "$($args[0]) $($args[1])"
     if ($command -eq $global:failCommand) { $global:LASTEXITCODE = 1; return }
@@ -75,15 +84,18 @@ function az {
                 'federated-credential' {
                     if ($args[3] -eq 'list') {
                         if ($global:state.credential) {
-                            $subject = if ($global:badCredential) { 'repo:owner/repo:ref:refs/heads/main' } else { 'repo:owner/repo:environment:production' }
-                            @(@{ name = 'github-production'; issuer = 'https://token.actions.githubusercontent.com'; subject = $subject; audiences = @('api://AzureADTokenExchange') })
+                            $name = if ($global:badCredential) { 'added-by-hand' } else { $global:credentialName }
+                            $subject = if ($global:badCredential) { 'repo:owner/repo:ref:refs/heads/main' } else { $global:credentialSubject }
+                            @(@{ name = $name; issuer = 'https://token.actions.githubusercontent.com'; subject = $subject; audiences = @('api://AzureADTokenExchange') })
                         } else { @() }
                     } else {
                         $body = Get-Content -Raw -LiteralPath $args[([array]::IndexOf($args, '--parameters') + 1)] | ConvertFrom-Json
-                        if ($body.subject -cne 'repo:owner/repo:environment:production') { throw 'Wrong federation subject' }
+                        if ($body.subject -cne $global:expectedSubject -or $body.name -cne 'github-production') { throw 'Wrong federation subject' }
+                        if ($args[3] -eq 'update' -and $args[([array]::IndexOf($args, '--federated-credential-id') + 1)] -cne 'github-production') { throw 'Wrong credential updated' }
                         if (-not $global:state.environment -or @($global:state.policies | Where-Object { $_.type -ne 'tag' }).Count -gt 0) { throw 'Federation preceded environment restrictions' }
                         $global:state.credential = $true
-                        $global:changes += 'credential'
+                        $global:credentialSubject = $body.subject
+                        $global:changes += "credential $($args[3])"
                         @{}
                     }
                 }
@@ -202,7 +214,11 @@ function gh {
         else { throw "Unexpected gh write: $method $endpoint" }
     } else {
         $json = switch -Wildcard ($endpoint) {
-            'repos/owner/repo' { @{ full_name = 'owner/repo' } }
+            'repos/owner/repo' { @{ id = 2; name = 'repo'; full_name = 'owner/repo'; owner = @{ login = 'owner'; id = 1 } } }
+            'repos/owner/repo/actions/oidc/customization/sub' {
+                if ($global:failOidc) { $global:LASTEXITCODE = 1 }
+                $global:oidc
+            }
             '*/environments?*' {
                 $envs = if ($global:state.environment) { @(@{ name = 'production'; deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } }) } else { @() }
                 @(@{ environments = $envs })
@@ -215,8 +231,43 @@ function gh {
     }
 }
 
-$preview = & $Script -App testapp -Repo owner/repo -SharedPrefix shared 6>&1 | Out-String
-if ($preview -notmatch 'Dry run' -or $global:calls -ne 0) { throw 'Dry run called Azure or GitHub' }
+function Test-Preview {
+    param([hashtable] $Oidc, [string] $Subject)
+    $global:oidc = $Oidc
+    $preview = & $Script -App testapp -Repo owner/repo -SharedPrefix shared 6>&1 | Out-String
+    if ($preview -notmatch 'Dry run' -or -not $preview.Contains("trust only $Subject and")) { throw "Dry run did not print $Subject" }
+}
+$oldFormat = $global:oidc
+$newFormat = @{ use_default = $true; use_immutable_subject = $true; sub_claim_prefix = 'repo:owner@1/repo@2' }
+$newDefaultFormat = @{ use_default = $true; use_immutable_subject = $false; sub_claim_prefix = 'repo:owner@1/repo@2' }
+Test-Preview $oldFormat $oldSubject
+Test-Preview $newFormat $newSubject
+Test-Preview $newDefaultFormat $newSubject
+Test-Preview @{ use_default = $false; include_claim_keys = @('repo', 'context'); sub_claim_prefix = 'repo:owner@1/repo@2' } $newSubject
+Test-Preview @{ use_default = $false; include_claim_keys = @('context', 'repo'); sub_claim_prefix = 'repo:owner/repo' } 'environment:production:repo:owner/repo'
+foreach ($unclear in @(
+    @{ use_default = $true },
+    @{ use_default = $true; sub_claim_prefix = 'repo:owner@9/repo@2' },
+    @{ use_default = $true; use_immutable_subject = $true; sub_claim_prefix = 'repo:owner/repo' },
+    @{ sub_claim_prefix = 'repo:owner/repo' },
+    @{ use_default = $false; sub_claim_prefix = 'repo:owner/repo' },
+    @{ use_default = $false; include_claim_keys = @('repo'); sub_claim_prefix = 'repo:owner/repo' },
+    @{ use_default = $false; include_claim_keys = @('repo', 'context', 'ref'); sub_claim_prefix = 'repo:owner/repo' },
+    'read failure'
+)) {
+    $global:failOidc = $unclear -eq 'read failure'
+    $global:oidc = if ($global:failOidc) { $oldFormat } else { $unclear }
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'Unclear subject format was accepted'
+    } catch {
+        if ($_ -notmatch 'Cannot (tell|build).*sign-in subject.*gh api') { throw }
+    }
+}
+$global:failOidc = $false
+$global:oidc = $oldFormat
+if ($global:azCalls -ne 0 -or $global:changes.Count -ne 0) { throw 'Dry run or unclear subject called Azure or changed resources' }
+$global:calls = 0
 try {
     & $Script -App shared-shared -Repo owner/repo -SharedPrefix shared -Apply
     throw 'Shared group collision was accepted'
@@ -267,7 +318,8 @@ if (@($global:state.roles | Where-Object {
     ($_.roleDefinitionName -eq 'shared-plan-join' -and $_.scope -eq '/plan')
 }).Count -ne 2) { throw 'Wrong role scopes' }
 $global:changes = @()
-& $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+$repeatOutput = & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply 6>&1 | Out-String
+if (-not $repeatOutput.Contains("credential trusts $oldSubject.")) { throw 'Repeat run did not print the trusted subject' }
 if ($global:changes.Count -ne 0) { throw "Second run changed resources: $($global:changes -join ', ')" }
 if ($global:psqlCalls -ne 6 -or $global:firewall.Count -ne 0 -or $env:PGPASSWORD) { throw 'Repeat database setup or cleanup failed' }
 foreach ($offset in @(1, 2, 3)) {
@@ -314,6 +366,24 @@ try {
 }
 if ($global:changes.Count -ne 0) { throw 'Unsafe federation changed resources' }
 $global:badCredential = $false
+$global:oidc = $newDefaultFormat
+$global:expectedSubject = $newSubject
+$global:credentialName = 'added-by-hand'
+foreach ($credentialSubject in @($oldSubject, $newSubject)) {
+    $global:credentialSubject = $credentialSubject
+    try {
+        & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+        throw 'Credential not created by setup was accepted'
+    } catch {
+        if ($_ -notmatch 'other federated credentials') { throw }
+    }
+    if ($global:changes.Count -ne 0) { throw 'Credential not created by setup changed resources' }
+}
+$global:credentialSubject = $oldSubject
+$global:credentialName = 'github-production'
+& $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply
+if (($global:changes -join ',') -cne 'credential update' -or $global:credentialSubject -cne $newSubject) { throw 'Out-of-date subject was not replaced' }
+$global:changes = @()
 $global:storedCredential = $true
 try {
     & $Script -App testapp -Repo owner/repo -SharedPrefix shared -Apply

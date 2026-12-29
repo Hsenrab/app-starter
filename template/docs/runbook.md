@@ -16,6 +16,8 @@ GitHub CLI and PostgreSQL 17 command-line tools installed.
 On Azure, startup collects static files after migrations and before Gunicorn.
 WhiteNoise serves the collected files with compressed, hashed filenames.
 
+If Deploy fails at Azure sign-in, rerun `.\scripts\setup-azure.ps1 -App <name> -Repo <owner/repo> -SharedPrefix <prefix> -Apply` and check that the subject it trusts matches the one in the failed run's hint.
+
 ## Roll back code
 
 In GitHub, find the previous working `vX.Y.Z` release tag and the current
