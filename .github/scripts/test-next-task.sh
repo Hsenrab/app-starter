@@ -266,7 +266,7 @@ gh() {
                   elif $number == "60" and $scenario == "cross_feature_check" then [{"name":"check-with-me"}]
                   elif $number == "11" and ($scenario | startswith("cross_")) then []
                   elif $number == "33" or $number == "51" or ($scenario | startswith("epic")) and $number == "11" then [{"name":"hold"}]
-                  elif $number == "34" or $number == "52" then [{"name":"waiting-for-me"}]
+                  elif $number == "34" or $number == "52" then [{"name":"hold"}]
                   elif ($scenario | startswith("epic")) and $number == "12" then (if $cursor == "" then [] else [{"name":"check-with-me"}] end)
                   elif ($scenario | startswith("epic")) then []
                   elif ($number | tonumber) >= 30 or (["blocked_first", "all_blocked", "closed_blocker", "blocker_error"] | index($scenario)) then []
@@ -431,19 +431,21 @@ no_changes
 contains "$tmp/output" 'Would assign #30 to Copilot (base branch: main).'
 if grep -Fq 'Would assign #31' "$tmp/output"; then echo "Started more than one task"; exit 1; fi
 
-for scenario in cross_feature_closed cross_feature_hold cross_feature_check cross_feature_epic cross_feature_remote epic_remote_fallback; do
+for scenario in cross_feature_closed cross_feature_hold cross_feature_epic cross_feature_remote epic_remote_fallback; do
   run "$scenario"
   [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Ineligible fallback feature: $scenario"; cat "$CALLS"; exit 1; }
   contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
 done
+run cross_feature_check
+contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
 run cross_feature_valid
 contains "$CALLS" 'assign repos/owner/repo/issues/30/assignees'
 
 # area: task-chain
 run epic
 contains "$CALLS" 'comment repos/owner/repo/issues/10/comments body=All tasks done; feature ready for review'
-contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
-contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Started automatically: next feature after #21 (feature #10) was finished.'
+contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
+contains "$CALLS" 'comment repos/owner/repo/issues/56/comments body=Started automatically: next feature after #21 (feature #10) was finished.'
 [[ $(wc -l <"$CALLS") == 3 ]] || { echo "Unexpected epic writes:"; cat "$CALLS"; exit 1; }
 run epic_next_feature
 contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
@@ -458,17 +460,17 @@ run epic_open_fallback
 contains "$CALLS" 'assign repos/owner/repo/issues/40/assignees'
 [[ $(wc -l <"$CALLS") == 2 ]] || { echo "Unexpected open-feature fallback writes"; cat "$CALLS"; exit 1; }
 run epic_already_commented
-contains "$CALLS" 'assign repos/owner/repo/issues/55/assignees'
+contains "$CALLS" 'assign repos/owner/repo/issues/56/assignees'
 [[ $(grep -c '^comment repos/owner/repo/issues/10/' "$CALLS" || true) == 0 ]]
 run epic true
 no_changes
-contains "$tmp/output" 'Would assign #55 to Copilot'
+contains "$tmp/output" 'Would assign #56 to Copilot'
 for scenario in epic_missing_current epic_remote_parent; do
   run "$scenario"
   [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Unexpected epic assignment"; cat "$CALLS"; exit 1; }
 done
 run epic_limit
-contains "$CALLS" 'comment repos/owner/repo/issues/55/comments body=Waiting: Copilot already has 5 tasks'
+contains "$CALLS" 'comment repos/owner/repo/issues/56/comments body=Waiting: Copilot already has 5 tasks'
 if run epic_label_error 2>"$tmp/error"; then echo "Invalid feature labels were accepted"; exit 1; fi
 contains "$tmp/error" 'Invalid labels'
 [[ $(wc -l <"$CALLS") == 1 ]] || { echo "Assigned after invalid feature labels"; cat "$CALLS"; exit 1; }

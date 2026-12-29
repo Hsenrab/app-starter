@@ -15,7 +15,7 @@
   ],
   "labels": {
     "23": [[{"name": "other"}], [{"name": "hold"}]],
-    "24": [[{"name": "waiting-for-me"}]],
+    "24": [[{"name": "hold"}]],
     "25": [[]]
   },
   "assigned": [{}, {}, {}],

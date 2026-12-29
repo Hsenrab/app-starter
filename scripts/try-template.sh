@@ -346,7 +346,7 @@ issue_fields = {
         "Tests",
         "Done when",
         "Out of scope",
-        "Changes something that already works (existing pages, shared code or existing database tables)? Then add the `check-with-me` label.",
+        "Has visual changes? Then add the `check-with-me` label. Include a layout sketch at 390 px and 1280 px, and ask for screenshots at both sizes.",
     },
     "bug": {"What happened", "What should happen", "Steps"},
 }

@@ -158,7 +158,10 @@ assert tags["bypass_actors"] == [{"actor_type": "RepositoryRole", "actor_id": 5,
 assert tags["conditions"]["ref_name"]["include"] == ["refs/tags/v*"]
 assert {r["type"] for r in tags["rules"]} == {"creation", "update", "deletion"}
 assert next(r["parameters"] for r in tags["rules"] if r["type"] == "update") == {"update_allows_fetch_and_merge": False}
-assert len(state["labels"]) == 6 and state["labels"][0] == {"name": "hold", "color": "123456"}
+assert {label["name"] for label in state["labels"]} == {
+    "hold", "check-with-me", "review-fixed", "from-review", "high"
+}
+assert state["labels"][0] == {"name": "hold", "color": "123456"}
 assert state["policies"] == [{"id": 1, "name": "main", "type": "branch"}]
 assert [c for c in calls if c[1] == "/environments/task-chain"] == [
     ["PUT", "/environments/task-chain", {"deployment_branch_policy": {
