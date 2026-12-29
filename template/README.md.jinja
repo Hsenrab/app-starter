@@ -81,3 +81,14 @@ Before merging a Dependabot Python pull request, run
 `python -m pip install --dry-run -r requirements.txt` in the container. Check that
 the proposed versions are available (the output ends with `Would install` when
 there are packages to install).
+
+## Signing in to Azure from the dev container
+
+Azure sign-in is optional. In the container terminal, run:
+
+```bash
+az login --tenant <your tenant> --use-device-code
+az account show
+```
+
+The sign-in is kept between container rebuilds. Run `az logout` to sign out.
