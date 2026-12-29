@@ -7,7 +7,9 @@ import pytest
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from django.test import Client, override_settings
+from django.http import HttpResponse
+from django.middleware.csp import ContentSecurityPolicyMiddleware
+from django.test import Client, RequestFactory, override_settings
 
 pytestmark = pytest.mark.area_pages
 
@@ -103,6 +105,15 @@ def test_content_security_policy_app_additions(monkeypatch):
         assert config.SECURE_CSP[directive][-1:] == sources
     assert config.SECURE_CSP["script-src"][0] == "'self'"
     assert config.SECURE_CSP["frame-ancestors"] == ["'none'"]
+    with override_settings(SECURE_CSP=config.SECURE_CSP):
+        response = ContentSecurityPolicyMiddleware(lambda request: HttpResponse())(
+            RequestFactory().get("/")
+        )
+    assert (
+        "connect-src 'self' https://tiles.openfreemap.org"
+        in response["Content-Security-Policy"]
+    )
+    assert "worker-src 'self' blob:" in response["Content-Security-Policy"]
 
 
 @pytest.mark.parametrize(
