@@ -39,18 +39,25 @@ def update_app(tmp_path):
     python = bin_dir / "python"
     python.write_text(
         '#!/bin/sh\nif [ "$1" = "-m" ] && [ "$2" = "copier" ]; then\n'
-        '  shift 2\n  exec "$COPIER_STUB" "$@"\nfi\nexec "$REAL_PYTHON" "$@"\n'
+        '  shift 2\n  exec "$COPIER_STUB" "$@"\nfi\n'
+        'if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then\n'
+        '  shift 2\n  exec "$PIP_STUB" "$@"\nfi\nexec "$REAL_PYTHON" "$@"\n'
     )
     python.chmod(0o755)
     copier = bin_dir / "copier-stub"
     copier.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$COPIER_ARGS"\n')
     copier.chmod(0o755)
+    pip = bin_dir / "pip-stub"
+    pip.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$PIP_ARGS"\n')
+    pip.chmod(0o755)
     args_file = tmp_path / "copier-args"
     env = {
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "COPIER_ARGS": str(args_file),
         "COPIER_STUB": str(copier),
+        "PIP_ARGS": str(tmp_path / "pip-args"),
+        "PIP_STUB": str(pip),
         "REAL_PYTHON": sys.executable,
     }
 
@@ -152,3 +159,49 @@ def test_checks_conflicts_after_updater_is_overwritten(update_app, conflict):
     assert (result.returncode != 0) == conflict, result.stderr
     if conflict:
         assert "Unresolved conflicts:\nconflict.txt" in result.stderr
+        assert not (args_file.parent / "pip-args").exists()
+
+
+@pytest.mark.parametrize("app_requirements", [False, True])
+def test_installs_requirements_after_update(update_app, app_requirements):
+    starter, args_file, run = update_app
+    subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
+    copier = args_file.parent / "bin/copier-stub"
+    copier.write_text(
+        "#!/bin/sh\nmkdir -p requirements\ntouch requirements/shared.txt\n"
+        + ("touch requirements.txt\n" if app_requirements else "")
+    )
+    pip = args_file.parent / "bin/pip-stub"
+    pip.write_text(
+        "#!/bin/sh\ntest -f requirements/shared.txt || exit 1\n"
+        'printf "%s\\n" "$@" > "$PIP_ARGS"\n'
+    )
+
+    result = run()
+    assert result.returncode == 0, result.stderr
+    expected = ["install", "--user", "-r", "requirements/shared.txt"]
+    if app_requirements:
+        expected += ["-r", "requirements.txt"]
+    assert (args_file.parent / "pip-args").read_text().splitlines() == expected
+    assert "Python packages installed." in result.stdout
+
+
+def test_install_failure_stops_update(update_app):
+    starter, args_file, run = update_app
+    subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
+    (args_file.parent / "bin/pip-stub").write_text("#!/bin/sh\nexit 1\n")
+
+    result = run()
+    assert result.returncode != 0
+    assert "Package installation failed" in result.stderr
+    assert "packages installed" not in result.stdout
+
+
+def test_failed_update_does_not_install(update_app):
+    starter, args_file, run = update_app
+    subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
+    (args_file.parent / "bin/copier-stub").write_text("#!/bin/sh\nexit 1\n")
+
+    result = run()
+    assert result.returncode != 0
+    assert not (args_file.parent / "pip-args").exists()

@@ -80,5 +80,14 @@ printf 'Starter version: %s -> %s\n' "$current" "$ref"
     printf 'Unresolved conflicts:\n%s\n' "$conflicts" >&2
     exit 1
   fi
+  requirements=(-r requirements/shared.txt)
+  if [[ -f requirements.txt ]]; then
+    requirements+=(-r requirements.txt)
+  fi
+  if ! python -m pip install --user "${requirements[@]}"; then
+    echo "Package installation failed; update did not complete successfully" >&2
+    exit 1
+  fi
+  echo "Python packages installed."
   exit 0
 }

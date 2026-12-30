@@ -61,7 +61,8 @@ GitHub runs `scripts/check` on pull requests to other branches and `scripts/chec
 ## HOW-03 Updating from the starter
 
 `bash scripts/update-from-starter.sh` shows the current and target versions, updates
-from a release tag, and stops if Git reports unresolved conflicts.
+from a release tag, stops if Git reports unresolved conflicts, and installs the
+shared and app Python packages. After the update, run `bash scripts/check`.
 
 ## HOW-07 Repository setup
 

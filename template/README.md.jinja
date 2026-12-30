@@ -50,7 +50,8 @@ For recovery after deployment, see the [deploy recovery runbook](docs/runbook.md
 Install Copier 9.19.1, then run `bash scripts/update-from-starter.sh` from the app.
 It shows the current and latest release versions and updates to the latest
 `vX.Y.Z` tag. To choose a release, pass `--vcs-ref vX.Y.Z`. Resolve any
-conflicts before committing the update.
+conflicts before committing the update. The script installs shared and app
+Python packages after a successful update. Finally, run `bash scripts/check`.
 
 ## Task chain
 
