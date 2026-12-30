@@ -489,6 +489,11 @@ git -C "$tmp/app" update-ref refs/remotes/origin/main HEAD
   export DJANGO_DEVELOPMENT="${DJANGO_DEVELOPMENT:-1}"
   bash scripts/check-all
   pytest --require-area -m starter_only
+  command -v chromium || command -v chromium-browser || command -v google-chrome
+  for run in {1..20}; do
+    echo "Picker browser repetition $run/20"
+    pytest --require-area -q tests/shared/test_picker_browser.py::test_picker_ignores_out_of_order_responses
+  done
   cat > tests/shared/test_starter_only_check.py <<'EOF'
 import pytest
 
