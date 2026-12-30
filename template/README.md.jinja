@@ -52,9 +52,9 @@ It shows the current and latest release versions and updates to the latest
 `vX.Y.Z` tag. To choose a release, pass `--vcs-ref vX.Y.Z`. Resolve any
 conflicts before committing the update. The script installs shared and app
 Python packages after a successful update. The first update from an older
-updater may not install them; if it exits successfully without saying
-`Python packages installed.`, follow the one-time installation instructions
-printed by Copier. Finally, run `bash scripts/check`.
+updater may not install them; if it exits successfully without the
+`Python packages installed.` line after Copier's message, follow that message's
+one-time installation instructions. Finally, run `bash scripts/check`.
 
 ## Task chain
 

@@ -1,7 +1,7 @@
 _subdirectory: template
 _message_after_update: |
-  If the updater exits successfully without saying "Python packages installed.",
-  install packages once before running checks:
+  If the updater exits successfully without a package-installation confirmation
+  after this message, install packages once before running checks:
     python -m pip install --user -r requirements/shared.txt
     python -m pip install --user -r requirements.txt  # only if this file exists
   Stop if either install fails. Then run bash scripts/check.
