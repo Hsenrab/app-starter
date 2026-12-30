@@ -1,3 +1,4 @@
+import json
 import mimetypes
 import shutil
 import subprocess
@@ -34,19 +35,53 @@ def test_picker_ignores_out_of_order_responses(tmp_path):
     old_started = threading.Event()
     release_old = threading.Event()
     old_finished = threading.Event()
+    diagnostics = {
+        "step": "browser not started",
+        "sequence": -1,
+        "violations": [],
+        "server_errors": [],
+    }
+    diagnostics_lock = threading.Lock()
     csp = ContentSecurityPolicyMiddleware(lambda request: HttpResponse())(
         RequestFactory().get("/")
     )["Content-Security-Policy"]
 
     class Handler(BaseHTTPRequestHandler):
+        def wait_for(self, event, step):
+            if not event.wait(5):
+                with diagnostics_lock:
+                    diagnostics["server_errors"].append(f"Timed out waiting for {step}")
+                release_old.set()
+                return False
+            return True
+
+        def do_POST(self):
+            if self.path != "/progress":
+                self.send_error(404)
+                return
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            with diagnostics_lock:
+                if data["sequence"] > diagnostics["sequence"]:
+                    diagnostics["step"] = data["step"]
+                    diagnostics["sequence"] = data["sequence"]
+                for violation in data["violations"]:
+                    if violation not in diagnostics["violations"]:
+                        diagnostics["violations"].append(violation)
+            self.send_response(204)
+            self.end_headers()
+
         def do_GET(self):
             path = urlsplit(self.path)
             if path.path == "/old-started":
-                old_started.wait(15)
+                if not self.wait_for(old_started, "old request to start"):
+                    self.send_error(504)
+                    return
                 content = b""
             elif path.path == "/release-old":
                 release_old.set()
-                old_finished.wait(15)
+                if not self.wait_for(old_finished, "old request to finish"):
+                    self.send_error(504)
+                    return
                 content = b""
             elif path.path.startswith("/static/"):
                 name = path.path.removeprefix("/static/")
@@ -59,7 +94,10 @@ def test_picker_ignores_out_of_order_responses(tmp_path):
                 params = parse_qs(path.query)
                 if params.get("q") == ["Choice 02"] and not params.get("theme"):
                     old_started.set()
-                    release_old.wait(15)
+                    if not self.wait_for(release_old, "old request to be released"):
+                        self.send_error(504)
+                        old_finished.set()
+                        return
                 request = RequestFactory().get(self.path)
                 context = pick_list_context(request)
                 context["clear_oob"] = context["clear_filters"]
@@ -69,10 +107,25 @@ def test_picker_ignores_out_of_order_responses(tmp_path):
             elif path.path == "/monitor.js":
                 content = b"""
 window.cspViolations = [];
+let progressSequence = 0;
+function reportProgress() {
+  const result = document.querySelector("#result");
+  navigator.sendBeacon("/progress", JSON.stringify({
+    step: result ? result.textContent : "page loading",
+    sequence: progressSequence++,
+    violations: window.cspViolations
+  }));
+}
 document.addEventListener("securitypolicyviolation", event => {
   window.cspViolations.push(event.violatedDirective);
   const result = document.querySelector("#result");
   if (result) result.textContent = "CSP violation: " + window.cspViolations.join(", ");
+  reportProgress();
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const result = document.querySelector("#result");
+  new MutationObserver(reportProgress).observe(result, {childList: true, subtree: true});
+  reportProgress();
 });
 """
             elif path.path == "/harness.js":
@@ -217,27 +270,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        result = subprocess.run(
-            [
-                browser,
-                "--headless",
-                "--no-sandbox",
-                "--disable-gpu",
-                "--disable-dev-shm-usage",
-                "--virtual-time-budget=10000",
-                f"--user-data-dir={tmp_path / 'chromium'}",
-                "--dump-dom",
-                f"http://127.0.0.1:{server.server_port}/",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            check=True,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    browser,
+                    "--headless",
+                    "--no-sandbox",
+                    "--disable-gpu",
+                    "--disable-dev-shm-usage",
+                    "--virtual-time-budget=10000",
+                    f"--user-data-dir={tmp_path / 'chromium'}",
+                    "--dump-dom",
+                    f"http://127.0.0.1:{server.server_port}/",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=12,
+                check=True,
+            )
+        except subprocess.TimeoutExpired as error:
+            pytest.fail(f"Chromium timed out; {diagnostics}; stderr: {error.stderr!r}")
         status = result.stdout.split('<output id="result">', 1)[-1].split(
             "</output>", 1
         )[0]
-        assert status == "passed", status
+        assert status == "passed" and not diagnostics["server_errors"], (
+            f"{status}; {diagnostics}; stderr: {result.stderr}"
+        )
+        assert not diagnostics["violations"], diagnostics
     finally:
         release_old.set()
         server.shutdown()
