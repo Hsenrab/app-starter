@@ -62,7 +62,10 @@ GitHub runs `scripts/check` on pull requests to other branches and `scripts/chec
 
 `bash scripts/update-from-starter.sh` shows the current and target versions, updates
 from a release tag, stops if Git reports unresolved conflicts, and installs the
-shared and app Python packages. After the update, run `bash scripts/check`.
+shared and app Python packages. On the first update from an older updater, if it
+exits successfully without saying `Python packages installed.`, follow the
+one-time installation instructions printed by Copier. After the update, run
+`bash scripts/check`.
 
 ## HOW-07 Repository setup
 

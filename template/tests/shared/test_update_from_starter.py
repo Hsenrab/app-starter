@@ -186,6 +186,50 @@ def test_installs_requirements_after_update(update_app, app_requirements):
     assert "Python packages installed." in result.stdout
 
 
+def test_first_update_from_old_updater_requires_bootstrap(update_app):
+    starter, args_file, run = update_app
+    subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
+    app = starter.parent / "app"
+    updater = app / "scripts/update-from-starter.sh"
+    before_install = updater.read_text().split("  requirements=(-r", 1)[0]
+    updater.write_text(before_install + "  exit 0\n}\n")
+    copier = args_file.parent / "bin/copier-stub"
+    copier.write_text(f"#!/bin/sh\ncp '{SCRIPT}' scripts/update-from-starter.sh\n")
+
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert updater.read_text() == SCRIPT.read_text()
+    assert not (args_file.parent / "pip-args").exists()
+    assert "Python packages installed." not in result.stdout
+
+    (app / "requirements").mkdir()
+    (app / "requirements/shared.txt").touch()
+    (app / "requirements.txt").touch()
+    (args_file.parent / "bin/pip-stub").write_text(
+        '#!/bin/sh\ntest -f "$4" || exit 1\nprintf "%s\\n" "$@" > "$PIP_ARGS"\n'
+    )
+    pip_args = args_file.parent / "pip-args"
+    env = {
+        **os.environ,
+        "PIP_ARGS": str(pip_args),
+        "PIP_STUB": str(args_file.parent / "bin/pip-stub"),
+    }
+    python = str(args_file.parent / "bin/python")
+    for requirements in ("requirements/shared.txt", "requirements.txt"):
+        subprocess.run(
+            [python, "-m", "pip", "install", "--user", "-r", requirements],
+            cwd=app,
+            env=env,
+            check=True,
+        )
+        assert pip_args.read_text().splitlines() == [
+            "install",
+            "--user",
+            "-r",
+            requirements,
+        ]
+
+
 def test_install_failure_stops_update(update_app):
     starter, args_file, run = update_app
     subprocess.run(["git", "-C", str(starter), "tag", "v1.0.0"], check=True)
