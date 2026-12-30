@@ -690,7 +690,10 @@ printf '#!/usr/bin/env bash\necho "Bare copier command used" >&2\nexit 1\n' > "$
 chmod +x "$tmp/no-bare-copier/copier"
 (
   cd "$tmp/app"
-  PATH="$tmp/no-bare-copier:$PATH" bash scripts/update-from-starter.sh --defaults
+  PATH="$tmp/no-bare-copier:$PATH" bash scripts/update-from-starter.sh --defaults 2>&1 | tee "$tmp/update.log"
+  grep -Fq 'If the updater exits successfully without a package-installation confirmation' "$tmp/update.log"
+  grep -Fq 'python -m pip install --user -r requirements/shared.txt' "$tmp/update.log"
+  grep -Fq 'python -m pip install --user -r requirements.txt' "$tmp/update.log"
   git add .
   git commit -qm "Apply starter release"
 )
