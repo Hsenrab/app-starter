@@ -132,6 +132,7 @@ def test_content_security_policy_app_additions(monkeypatch, existing_setting):
         ("connect-src", "'unsafe-eval'"),
         ("style-src", "'unsafe-inline'"),
         ("script-src", "'strict-dynamic'"),
+        ("connect-src", "'none'"),
         ("img-src", "https://example.invalid;script-src *"),
     ],
 )
@@ -144,6 +145,25 @@ def test_content_security_policy_rejects_unsafe_additions(
         app_settings, "CSP_ADDITIONS", {directive: [source]}, raising=False
     )
     with pytest.raises(ImproperlyConfigured, match="Invalid CSP source"):
+        load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
+
+
+@pytest.mark.parametrize(
+    ("additions", "message"),
+    [
+        ({"default-src": ["https://example.invalid"]}, "Invalid CSP additions"),
+        ({"frame-ancestors": ["https://example.invalid"]}, "Invalid CSP additions"),
+        ([], "CSP_ADDITIONS must be a dictionary"),
+        ({"connect-src": "https://example.invalid"}, "Invalid CSP additions"),
+    ],
+)
+def test_content_security_policy_rejects_invalid_additions(
+    monkeypatch, additions, message
+):
+    from config import app_settings
+
+    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", additions, raising=False)
+    with pytest.raises(ImproperlyConfigured, match=message):
         load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
 
 
