@@ -65,7 +65,9 @@ from a release tag, stops if Git reports unresolved conflicts, and installs the
 shared and app Python packages. On the first update from an older updater, if it
 exits successfully without the `Python packages installed.` line after
 Copier's message, follow that message's one-time installation instructions.
-After the update, run `bash scripts/check`.
+After the update, run `bash scripts/check`. Open each page with the browser
+console open; there should be no Content-Security-Policy errors. Fix them with
+`CSP_ADDITIONS`, never by removing the policy.
 
 ## HOW-07 Repository setup
 

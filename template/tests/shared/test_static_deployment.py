@@ -1,6 +1,8 @@
+import ast
 import gzip
 import importlib.util
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -123,6 +125,31 @@ def test_content_security_policy_app_additions(monkeypatch, existing_setting):
         in response["Content-Security-Policy"]
     )
     assert "worker-src 'self' blob:" in response["Content-Security-Policy"]
+
+
+def test_documented_map_csp_additions_are_accepted(monkeypatch):
+    from config import app_settings
+
+    patterns = (ROOT / "docs/patterns.md").read_text()
+    example = re.search(
+        r"```python\n(CSP_ADDITIONS = \{.*?\})\n```", patterns, re.DOTALL
+    )
+    assert example is not None
+    additions = ast.literal_eval(ast.parse(example.group(1)).body[0].value)
+    monkeypatch.setattr(app_settings, "CSP_ADDITIONS", additions, raising=False)
+    monkeypatch.setattr(app_settings, "SECURE_CSP", {}, raising=False)
+    monkeypatch.setattr(app_settings, "MIDDLEWARE", [], raising=False)
+    config = load_settings(monkeypatch, {"DJANGO_DEVELOPMENT": "1"})
+
+    with override_settings(SECURE_CSP=config.SECURE_CSP):
+        response = ContentSecurityPolicyMiddleware(lambda request: HttpResponse())(
+            RequestFactory().get("/")
+        )
+
+    header = response["Content-Security-Policy"]
+    assert "connect-src 'self' https://tiles.openfreemap.org" in header
+    assert "worker-src 'self' blob:" in header
+    assert "img-src 'self' data: blob:" in header
 
 
 @pytest.mark.parametrize(

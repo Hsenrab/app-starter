@@ -36,8 +36,13 @@ map needs:
 CSP_ADDITIONS = {
     "connect-src": ["https://tiles.openfreemap.org"],
     "worker-src": ["blob:"],
+    "img-src": ["data:", "blob:"],
 }
 ```
+
+MapLibre fetches tiles from OpenFreeMap, runs workers from `blob:`, and loads
+icons and sprites from `data:` or `blob:` images. For apps that show `data:`
+images, such as generated QR codes, add `"img-src": ["data:"]`.
 
 Additions are also supported for `script-src`, `img-src`, `font-src`,
 `style-src`, and `style-src-attr`. They extend rather than replace the starter
